@@ -62,10 +62,10 @@ function renderReels({ from, to }: Roll) {
   const direction = to.value < from.value ? -1 : 1;
   let digitIndex = previousDigits.length - digits.length;
   return [...to.text].map((character, index) => {
-    if (!isDigit(character)) return character;
+    if (!isDigit(character)) return <span className="rolling-static" key={index}>{character}</span>;
     const start = Number(previousDigits[digitIndex++] ?? 0);
     const finish = Number(character);
-    if (start === finish) return character;
+    if (start === finish) return <span className="rolling-static" key={index}>{character}</span>;
 
     const steps = 10 + ((direction * (finish - start) + 10) % 10);
     const sequence = Array.from({ length: steps + 1 }, (_, offset) => (start + direction * offset + 20) % 10);

@@ -1,4 +1,4 @@
-import { errorText, type PricingProgress, type SyncOptions, type SyncOutcome } from './sync';
+import { errorText, type FloatCurveOutcome, type PricingProgress, type SyncOptions, type SyncOutcome } from './sync';
 import type { PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
 
@@ -7,6 +7,7 @@ const SYNC_REQUEST = 'flipbook/sync';
 const JOURNAL_UPDATED = 'flipbook/journal-updated';
 const PRICING = 'flipbook/pricing';
 const ITEM_PRICE_REQUEST = 'flipbook/item-price';
+const FLOAT_CURVE_REQUEST = 'flipbook/float-curve';
 
 interface SyncRequest extends SyncOptions {
   type: typeof SYNC_REQUEST;
@@ -15,6 +16,7 @@ interface SyncRequest extends SyncOptions {
 type SyncReply = { ok: true; outcome: SyncOutcome } | { ok: false; error: string };
 type Message = { type?: string };
 type PriceReply = { ok: true; quote: PriceQuote } | { ok: false; error: string };
+type FloatCurveReply = { ok: true; outcome: FloatCurveOutcome } | { ok: false; error: string };
 
 export async function requestSync(options: SyncOptions): Promise<SyncOutcome> {
   const request: SyncRequest = { type: SYNC_REQUEST, ...options };
@@ -48,6 +50,29 @@ export function handleItemPriceRequests(price: (item: Item) => Promise<PriceQuot
       .catch((cause: unknown) => reply({ ok: false, error: errorText(cause) }));
     return true;
   });
+}
+
+export async function requestFloatCurve(
+  item: Item,
+  options: { openTabIfNeeded?: boolean; force?: boolean } = {},
+): Promise<FloatCurveOutcome> {
+  const reply = (await chrome.runtime.sendMessage({ type: FLOAT_CURVE_REQUEST, item, ...options })) as FloatCurveReply;
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.outcome;
+}
+
+export function handleFloatCurveRequests(
+  fetchCurve: (item: Item, options: { openTabIfNeeded?: boolean; force?: boolean }) => Promise<FloatCurveOutcome>,
+): void {
+  chrome.runtime.onMessage.addListener(
+    (message: Message & { item?: Item; openTabIfNeeded?: boolean; force?: boolean }, _sender, reply: (response: FloatCurveReply) => void) => {
+      if (message.type !== FLOAT_CURVE_REQUEST || typeof message.item?.marketHashName !== 'string' || !message.item.marketHashName.trim()) return false;
+      fetchCurve(message.item, { openTabIfNeeded: message.openTabIfNeeded, force: message.force })
+        .then((outcome) => reply({ ok: true, outcome }))
+        .catch((cause: unknown) => reply({ ok: false, error: errorText(cause) }));
+      return true;
+    },
+  );
 }
 
 export function announceJournalUpdated(): void {

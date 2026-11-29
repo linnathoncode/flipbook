@@ -38,6 +38,7 @@ interface Props {
   onRowMenu: (event: MouseEvent, row: SheetRow) => void;
   onRowDrag: (event: DragEvent, row: SheetRow) => void;
   onPickBuy: () => void;
+  onCurveLoaded?: () => void;
 }
 
 export const rowEntry = (row: SheetRow): Entry => ({ key: row.key, tradeIds: row.tradeIds });
@@ -46,7 +47,7 @@ const HOLD_MS = 450;
 const HOLD_SLOP = 8;
 const isControl = (target: EventTarget) => target instanceof Element && Boolean(target.closest('button, a, input'));
 
-export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigger, detailsId, inlineDetails, onToggleDetails, detail, showMarketPrices, sort, onSort, selection, newSince, flipPricing, empty, onRowMenu, onRowDrag, onPickBuy }: Props) {
+export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigger, detailsId, inlineDetails, onToggleDetails, detail, showMarketPrices, sort, onSort, selection, newSince, flipPricing, empty, onRowMenu, onRowDrag, onPickBuy, onCurveLoaded }: Props) {
   const detailed = detail === 'detailed';
   const table = useRef<HTMLTableElement>(null);
   const { entry: outcomeEntry, finish: finishOutcomeEntry } = useOutcomeEntry(table, rows);
@@ -258,7 +259,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
               </tr>
               {expanded && inlineDetails && (
                 <tr className="trade-detail-row" id={detailsId}>
-                  <td colSpan={columnCount}><TradeDetails row={row} /></td>
+                  <td colSpan={columnCount}><TradeDetails row={row} quoteOverride={row.marketQuote ?? flipPricing?.quotes.get(row.item.marketHashName)} onCurveLoaded={onCurveLoaded} /></td>
                 </tr>
               )}
             </Fragment>

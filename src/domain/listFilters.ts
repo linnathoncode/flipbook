@@ -1,3 +1,4 @@
+import { effectivePeerQuote } from './floatCurve';
 import { adjustedFloat } from './floatRanges';
 import type { Section } from './folders';
 import { itemKind, type ItemKind } from './itemKinds';
@@ -45,6 +46,9 @@ export interface PricedAt {
   fetchedAt: string;
   net: number;
   percent: number;
+  /** Set when `price` came from float-matched peers rather than the generic market floor. */
+  peerLabel?: string;
+  peerCount?: number;
 }
 
 /** What the market says about open buys: which are listed, and what items sell for now. */
@@ -96,6 +100,8 @@ function flipRow(flip: Flip): SheetRow {
 
 function openRow(buy: Trade, now: Date, feeRate: number, listing?: Listing, quote?: PriceQuote): SheetRow {
   const buyPrice = centsToDollars(buy.priceCents);
+  const peer = effectivePeerQuote(buy.item, quote);
+  const priceCents = peer?.priceCents ?? quote?.priceCents;
   return {
     key: `open:${buy.id}`,
     status: 'open',
@@ -107,16 +113,24 @@ function openRow(buy: Trade, now: Date, feeRate: number, listing?: Listing, quot
     buyPrice,
     held: Math.max(0, Math.floor((now.getTime() - Date.parse(buy.at)) / DAY_MS)),
     listing: listing && listedFor(listing, buyPrice, feeRate),
-    quote: quote?.priceCents === undefined ? undefined : pricedAt(quote, quote.priceCents, buyPrice, feeRate),
+    quote: quote && priceCents !== undefined ? pricedAt(quote, priceCents, buyPrice, feeRate, peer) : undefined,
     marketQuote: quote,
   };
 }
 
-function pricedAt(quote: PriceQuote, priceCents: number, buyPrice: number, feeRate: number): PricedAt {
+function pricedAt(
+  quote: PriceQuote,
+  priceCents: number,
+  buyPrice: number,
+  feeRate: number,
+  peer?: { bracket: { label: string }; peerCount: number; fetchedAt: string },
+): PricedAt {
   return {
     ...ifSoldAt(centsToDollars(priceCents), buyPrice, feeRate),
     estimate: quote.estimateCents === undefined ? undefined : centsToDollars(quote.estimateCents),
-    fetchedAt: quote.fetchedAt,
+    fetchedAt: peer?.fetchedAt ?? quote.fetchedAt,
+    peerLabel: peer?.bracket.label,
+    peerCount: peer?.peerCount,
   };
 }
 
@@ -147,6 +161,113 @@ function saleRow(entry: UnmatchedEntry, feeRate: number): SheetRow {
 
 export type ResultFilter = 'all' | 'open' | 'listed' | 'win' | 'loss';
 
+export const ITEM_CATEGORIES = ['normal', 'stattrak', 'souvenir'] as const;
+export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
+export const CATEGORY_LABEL: Record<ItemCategory, string> = {
+  normal: 'Normal',
+  stattrak: 'StatTrak™',
+  souvenir: 'Souvenir',
+};
+export const CATEGORY_COLOR: Record<ItemCategory, string> = {
+  normal: '#5e98d9',
+  stattrak: '#cf6a32',
+  souvenir: '#e4ae39',
+};
+
+export const WEAR_TIERS = ['Factory New', 'Minimal Wear', 'Field-Tested', 'Well-Worn', 'Battle-Scarred'] as const;
+export type WearTier = (typeof WEAR_TIERS)[number];
+export const WEAR_SHORT: Record<WearTier, string> = {
+  'Factory New': 'FN',
+  'Minimal Wear': 'MW',
+  'Field-Tested': 'FT',
+  'Well-Worn': 'WW',
+  'Battle-Scarred': 'BS',
+};
+/** Matches the `.wbar` wear gradient stops in styles.css. */
+export const WEAR_COLOR: Record<WearTier, string> = {
+  'Factory New': '#45ad66',
+  'Minimal Wear': '#8cc04a',
+  'Field-Tested': '#d9ae3a',
+  'Well-Worn': '#dd7a38',
+  'Battle-Scarred': '#d4473c',
+};
+
+export const RARITY_TIERS = ['consumer', 'industrial', 'milspec', 'restricted', 'classified', 'covert', 'contraband'] as const;
+export type RarityTier = (typeof RARITY_TIERS)[number];
+export const RARITY_LABEL: Record<RarityTier, string> = {
+  consumer: 'Consumer',
+  industrial: 'Industrial',
+  milspec: 'Mil-Spec',
+  restricted: 'Restricted',
+  classified: 'Classified',
+  covert: 'Covert',
+  contraband: 'Contraband',
+};
+export const RARITY_TIER_COLOR: Record<RarityTier, string> = {
+  consumer: '#b0c3d9',
+  industrial: '#5e98d9',
+  milspec: '#4b69ff',
+  restricted: '#8847ff',
+  classified: '#d32ce6',
+  covert: '#eb4b4b',
+  contraband: '#e4ae39',
+};
+
+const RARITY_BY_NAME: Record<string, RarityTier> = {
+  'Consumer Grade': 'consumer',
+  Base: 'consumer',
+  'Industrial Grade': 'industrial',
+  'Mil-Spec Grade': 'milspec',
+  'High Grade': 'milspec',
+  Distinguished: 'milspec',
+  Restricted: 'restricted',
+  Remarkable: 'restricted',
+  Exceptional: 'restricted',
+  Classified: 'classified',
+  Exotic: 'classified',
+  Superior: 'classified',
+  Covert: 'covert',
+  Extraordinary: 'covert',
+  Master: 'covert',
+  Contraband: 'contraband',
+};
+
+export const ITEM_EXTRAS = ['stickers', 'charms', 'fade'] as const;
+export type ItemExtra = (typeof ITEM_EXTRAS)[number];
+export const EXTRA_LABEL: Record<ItemExtra, string> = {
+  stickers: 'Stickers',
+  charms: 'Charms',
+  fade: 'Fade',
+};
+
+export function itemCategory(item: Item): ItemCategory {
+  if (item.isStatTrak) return 'stattrak';
+  if (item.isSouvenir) return 'souvenir';
+  return 'normal';
+}
+
+export function itemWear(item: Item): WearTier | undefined {
+  if (item.wearName && (WEAR_TIERS as readonly string[]).includes(item.wearName)) return item.wearName as WearTier;
+  if (item.floatValue === undefined) return undefined;
+  if (item.floatValue < 0.07) return 'Factory New';
+  if (item.floatValue < 0.15) return 'Minimal Wear';
+  if (item.floatValue < 0.38) return 'Field-Tested';
+  if (item.floatValue < 0.45) return 'Well-Worn';
+  return 'Battle-Scarred';
+}
+
+export function itemRarityTier(item: Item): RarityTier | undefined {
+  return item.rarityName ? RARITY_BY_NAME[item.rarityName] : undefined;
+}
+
+export function itemExtras(item: Item): ItemExtra[] {
+  const extras: ItemExtra[] = [];
+  if (item.stickers?.length) extras.push('stickers');
+  if (item.charms?.length) extras.push('charms');
+  if (item.fadePercent !== undefined) extras.push('fade');
+  return extras;
+}
+
 export interface ListFilter {
   query: string;
   /** Empty means every kind. */
@@ -155,38 +276,126 @@ export interface ListFilter {
   /** Kinds and results to hide, whatever else is picked. */
   excludedKinds: ItemKind[];
   excludedResults: ResultFilter[];
+  categories: ItemCategory[];
+  excludedCategories: ItemCategory[];
+  wears: WearTier[];
+  excludedWears: WearTier[];
+  rarities: RarityTier[];
+  excludedRarities: RarityTier[];
+  extras: ItemExtra[];
+  excludedExtras: ItemExtra[];
 }
 
-export const EMPTY_FILTER: ListFilter = { query: '', kinds: [], result: 'all', excludedKinds: [], excludedResults: [] };
+export const EMPTY_FILTER: ListFilter = {
+  query: '',
+  kinds: [],
+  result: 'all',
+  excludedKinds: [],
+  excludedResults: [],
+  categories: [],
+  excludedCategories: [],
+  wears: [],
+  excludedWears: [],
+  rarities: [],
+  excludedRarities: [],
+  extras: [],
+  excludedExtras: [],
+};
 
 export function isUnfiltered(filter: ListFilter): boolean {
   return !filter.query.trim() && !isNarrowed(filter);
 }
 
-/** Any type or result chip in use, ignoring the search box. */
+/** Total number of active include/exclude chips across all filter groups. */
+export function activeFilterCount(filter: ListFilter): number {
+  return (
+    filter.kinds.length +
+    filter.excludedKinds.length +
+    (filter.result === 'all' ? 0 : 1) +
+    filter.excludedResults.length +
+    filter.categories.length +
+    filter.excludedCategories.length +
+    filter.wears.length +
+    filter.excludedWears.length +
+    filter.rarities.length +
+    filter.excludedRarities.length +
+    filter.extras.length +
+    filter.excludedExtras.length
+  );
+}
+
+/** Any chip in use, ignoring the search box. */
 export function isNarrowed(filter: ListFilter): boolean {
-  return filter.kinds.length > 0 || filter.result !== 'all' || filter.excludedKinds.length > 0 || filter.excludedResults.length > 0;
+  return activeFilterCount(filter) > 0;
 }
 
 export function clearChips(filter: ListFilter): ListFilter {
   return { ...EMPTY_FILTER, query: filter.query };
 }
 
+function toggleIncluded<T>(included: readonly T[], excluded: readonly T[], value: T): [T[], T[]] {
+  const nextExcluded = excluded.filter((v) => v !== value);
+  const nextIncluded = included.includes(value) ? included.filter((v) => v !== value) : [...included, value];
+  return [nextIncluded, nextExcluded];
+}
+
+function toggleExcluded<T>(included: readonly T[], excluded: readonly T[], value: T): [T[], T[]] {
+  const hidden = excluded.includes(value);
+  const nextIncluded = included.filter((v) => v !== value);
+  const nextExcluded = hidden ? excluded.filter((v) => v !== value) : [...excluded, value];
+  return [nextIncluded, nextExcluded];
+}
+
 /** Click picks a kind (or drops it); a kind that was hidden comes back picked. */
 export function toggleKind(filter: ListFilter, kind: ItemKind): ListFilter {
-  const excludedKinds = filter.excludedKinds.filter((k) => k !== kind);
-  const kinds = filter.kinds.includes(kind) ? filter.kinds.filter((k) => k !== kind) : [...filter.kinds, kind];
+  const [kinds, excludedKinds] = toggleIncluded(filter.kinds, filter.excludedKinds, kind);
   return { ...filter, kinds, excludedKinds };
 }
 
 /** Right-click hides a kind, or shows it again. */
 export function toggleExcludedKind(filter: ListFilter, kind: ItemKind): ListFilter {
-  const hidden = filter.excludedKinds.includes(kind);
-  return {
-    ...filter,
-    kinds: filter.kinds.filter((k) => k !== kind),
-    excludedKinds: hidden ? filter.excludedKinds.filter((k) => k !== kind) : [...filter.excludedKinds, kind],
-  };
+  const [kinds, excludedKinds] = toggleExcluded(filter.kinds, filter.excludedKinds, kind);
+  return { ...filter, kinds, excludedKinds };
+}
+
+export function toggleCategory(filter: ListFilter, category: ItemCategory): ListFilter {
+  const [categories, excludedCategories] = toggleIncluded(filter.categories, filter.excludedCategories, category);
+  return { ...filter, categories, excludedCategories };
+}
+
+export function toggleExcludedCategory(filter: ListFilter, category: ItemCategory): ListFilter {
+  const [categories, excludedCategories] = toggleExcluded(filter.categories, filter.excludedCategories, category);
+  return { ...filter, categories, excludedCategories };
+}
+
+export function toggleWear(filter: ListFilter, wear: WearTier): ListFilter {
+  const [wears, excludedWears] = toggleIncluded(filter.wears, filter.excludedWears, wear);
+  return { ...filter, wears, excludedWears };
+}
+
+export function toggleExcludedWear(filter: ListFilter, wear: WearTier): ListFilter {
+  const [wears, excludedWears] = toggleExcluded(filter.wears, filter.excludedWears, wear);
+  return { ...filter, wears, excludedWears };
+}
+
+export function toggleRarity(filter: ListFilter, rarity: RarityTier): ListFilter {
+  const [rarities, excludedRarities] = toggleIncluded(filter.rarities, filter.excludedRarities, rarity);
+  return { ...filter, rarities, excludedRarities };
+}
+
+export function toggleExcludedRarity(filter: ListFilter, rarity: RarityTier): ListFilter {
+  const [rarities, excludedRarities] = toggleExcluded(filter.rarities, filter.excludedRarities, rarity);
+  return { ...filter, rarities, excludedRarities };
+}
+
+export function toggleExtra(filter: ListFilter, extra: ItemExtra): ListFilter {
+  const [extras, excludedExtras] = toggleIncluded(filter.extras, filter.excludedExtras, extra);
+  return { ...filter, extras, excludedExtras };
+}
+
+export function toggleExcludedExtra(filter: ListFilter, extra: ItemExtra): ListFilter {
+  const [extras, excludedExtras] = toggleExcluded(filter.extras, filter.excludedExtras, extra);
+  return { ...filter, extras, excludedExtras };
 }
 
 export function pickResult(filter: ListFilter, result: ResultFilter): ListFilter {
@@ -206,14 +415,34 @@ export function toggleExcludedResult(filter: ListFilter, result: ResultFilter): 
 
 export function filterRows(rows: SheetRow[], filter: ListFilter): SheetRow[] {
   const query = filter.query.trim().toLowerCase();
-  return rows.filter(
-    (row) =>
-      (!query || row.item.marketHashName.toLowerCase().includes(query)) &&
-      (filter.kinds.length === 0 || filter.kinds.includes(itemKind(row.item))) &&
-      !filter.excludedKinds.includes(itemKind(row.item)) &&
-      matchesResult(row, filter.result) &&
-      !filter.excludedResults.some((result) => matchesResult(row, result)),
-  );
+  return rows.filter((row) => {
+    if (query && !row.item.marketHashName.toLowerCase().includes(query)) return false;
+
+    const kind = itemKind(row.item);
+    if (filter.kinds.length > 0 && !filter.kinds.includes(kind)) return false;
+    if (filter.excludedKinds.includes(kind)) return false;
+
+    if (!matchesResult(row, filter.result)) return false;
+    if (filter.excludedResults.some((result) => matchesResult(row, result))) return false;
+
+    const category = itemCategory(row.item);
+    if (filter.categories.length > 0 && !filter.categories.includes(category)) return false;
+    if (filter.excludedCategories.includes(category)) return false;
+
+    const wear = itemWear(row.item);
+    if (filter.wears.length > 0 && (!wear || !filter.wears.includes(wear))) return false;
+    if (wear && filter.excludedWears.includes(wear)) return false;
+
+    const rarity = itemRarityTier(row.item);
+    if (filter.rarities.length > 0 && (!rarity || !filter.rarities.includes(rarity))) return false;
+    if (rarity && filter.excludedRarities.includes(rarity)) return false;
+
+    const extras = itemExtras(row.item);
+    if (filter.extras.length > 0 && !filter.extras.some((e) => extras.includes(e))) return false;
+    if (filter.excludedExtras.some((e) => extras.includes(e))) return false;
+
+    return true;
+  });
 }
 
 function matchesResult(row: SheetRow, result: ResultFilter): boolean {

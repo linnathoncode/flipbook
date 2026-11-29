@@ -1,6 +1,24 @@
 import { listInResponse } from './csfloatResponse';
 import type { Item } from './types';
 
+/** Compact [floatValue, priceCents] sample taken from a CSFloat listing. */
+export type FloatPoint = [floatValue: number, priceCents: number];
+
+export interface PeerBracket {
+  min?: number;
+  max?: number;
+  label: string;
+  side: 'low' | 'high';
+}
+
+export interface FloatPeerQuote {
+  priceCents?: number;
+  peerCount: number;
+  bracket: PeerBracket;
+  fetchedAt: string;
+  points?: FloatPoint[];
+}
+
 export interface InstantSellQuote {
   priceCents?: number;
   status: 'matched' | 'unavailable';
@@ -36,6 +54,10 @@ export interface PriceQuote {
   estimateCents?: number;
   fetchedAt: string;
   instantSell?: Record<string, InstantSellQuote>;
+  /** Compact [floatValue, priceCents] points from the latest `/listings` batch. */
+  samples?: FloatPoint[];
+  /** Float-scoped peer quotes keyed by `itemPriceKey(item)`. */
+  floatPeers?: Record<string, FloatPeerQuote>;
 }
 
 const MINUTE_MS = 60 * 1000;
@@ -72,14 +94,32 @@ interface PricedListing {
   reference?: { predicted_price?: number; base_price?: number };
 }
 
-/** Reads the cheapest listing out of a `/listings` response, which is a bare array or `{ data: [...] }`. */
+/** Extracts [floatValue, priceCents] pairs from a CSFloat `/listings` response. */
+export function extractFloatPoints(body: unknown): FloatPoint[] {
+  const listings = listInResponse(body);
+  if (!listings) return [];
+  const points: FloatPoint[] = [];
+  for (const entry of listings) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { price, item } = entry as { price?: unknown; item?: { float_value?: unknown } };
+    const fl = item?.float_value;
+    if (typeof price === 'number' && Number.isSafeInteger(price) && price > 0 && typeof fl === 'number' && Number.isFinite(fl) && fl >= 0 && fl <= 1) {
+      points.push([Math.round(fl * 1_000_000) / 1_000_000, price]);
+    }
+  }
+  return points;
+}
+
+/** Reads the cheapest listing and float samples out of a `/listings` response. */
 export function quoteFromResponse(name: string, body: unknown, fetchedAt: string): PriceQuote {
   const cheapest = listInResponse(body)?.[0] as PricedListing | undefined;
   const reference = cheapest?.reference;
+  const samples = extractFloatPoints(body);
   return {
     name,
     priceCents: typeof cheapest?.price === 'number' ? cheapest.price : undefined,
     estimateCents: reference?.predicted_price ?? reference?.base_price,
     fetchedAt,
+    ...(samples.length > 0 ? { samples } : {}),
   };
 }

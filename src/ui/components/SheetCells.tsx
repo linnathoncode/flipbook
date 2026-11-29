@@ -1,5 +1,6 @@
 /** The cells and small pieces a sheet row is built from, shared by the table and the trade inspector. */
 import type { CSSProperties, ReactNode } from 'react';
+import { effectivePeerQuote, peerBracketFor } from '../../domain/floatCurve';
 import { adjustedFloat, floatRange, type FloatRange } from '../../domain/floatRanges';
 import type { ListedFor, PricedAt, SheetRow } from '../../domain/listFilters';
 import { itemPriceKey, type PriceQuote } from '../../domain/prices';
@@ -30,14 +31,18 @@ export const PROFIT_BAR_LIMIT = 20;
 
 export function MarketActions({ row, pricing }: { row: SheetRow; pricing?: FlipPricing }) {
   const name = row.item.marketHashName;
-  const href = `${CSFLOAT_ORIGIN}/search?market_hash_name=${encodeURIComponent(name)}&sort_by=lowest_price&type=buy_now`;
+  const bracket = peerBracketFor(row.item);
+  const params = new URLSearchParams({ market_hash_name: name, sort_by: 'lowest_price', type: 'buy_now' });
+  if (bracket?.min !== undefined) params.set('min_float', String(bracket.min));
+  if (bracket?.max !== undefined) params.set('max_float', String(bracket.max));
+  const href = `${CSFLOAT_ORIGIN}/search?${params}`;
   const quote = pricing?.requested.includes(row.key) ? pricing.quotes.get(name) : undefined;
   const busy = pricing?.active === row.key;
   const priceHint = quote && `Checked ${formatTimeAgo(quote.fetchedAt)}. Click to refresh.`;
   return (
     <span className="market-actions">
       <a className="market-link" href={href} target="_blank" rel="noreferrer" aria-label={`View CSFloat listings for ${name} (opens in a new tab)`}>
-        Listings <span aria-hidden="true">↗</span>
+        {bracket ? `Listings ${bracket.label}` : 'Listings'} <span aria-hidden="true">↗</span>
       </a>
       {pricing && (
         <button className="link market-link market-price" disabled={pricing.blocked} onClick={() => pricing.onPrice(row)} title={priceHint}
@@ -54,13 +59,18 @@ export function MarketActions({ row, pricing }: { row: SheetRow; pricing?: FlipP
 
 export function MarketPrices({ item, quote, onCheck, busy, disabled }: { item: Item; quote?: PriceQuote; onCheck?: () => void; busy?: boolean; disabled?: boolean }) {
   const bid = quote?.instantSell?.[itemPriceKey(item)];
+  const peer = effectivePeerQuote(item, quote);
   const lowestDollars = quote?.priceCents === undefined ? undefined : centsToDollars(quote.priceCents);
+  const peerDollars = peer ? centsToDollars(peer.priceCents) : undefined;
   const lowest = !quote
     ? 'Not checked'
     : lowestDollars === undefined
       ? 'No listings'
       : <RollingNumber value={lowestDollars} text={formatMoney(lowestDollars)} zero="$0.00" />;
   const instantDollars = bid?.status === 'matched' && bid.priceCents !== undefined ? centsToDollars(bid.priceCents) : undefined;
+  const bidOverpay = instantDollars !== undefined && lowestDollars !== undefined && instantDollars > lowestDollars
+    ? instantDollars - lowestDollars
+    : undefined;
   const instant = bid?.status !== 'matched'
     ? 'Unavailable'
     : instantDollars === undefined
@@ -68,11 +78,18 @@ export function MarketPrices({ item, quote, onCheck, busy, disabled }: { item: I
       : <RollingNumber value={instantDollars} text={formatMoney(instantDollars)} zero="$0.00" />;
   return (
     <span className="market-quotes">
+      {peer && peerDollars !== undefined && (
+        <span title={`Cheapest listing in ${peer.bracket.label} (${peer.peerCount} peers), before fees. Checked ${formatTimeAgo(peer.fetchedAt)}.`}>
+          <span className="market-quote-label">Peers {peer.bracket.label}</span>{' '}
+          <RollingNumber value={peerDollars} text={formatMoney(peerDollars)} zero="$0.00" />
+        </span>
+      )}
       <span title={quote && `Lowest buy-now listing for this market name, before fees. Checked ${formatTimeAgo(quote.fetchedAt)}.`}>
         <span className="market-quote-label">Lowest list</span> {lowest}
       </span>
       <span title={bid?.status === 'matched' ? `Highest buy order matching this item's attributes, before fees. Checked ${formatTimeAgo(bid.fetchedAt)}.` : bid ? 'Could not verify matching buy orders for this item. Check buy orders to try again.' : 'Buy orders are checked manually for this item.'}>
         <span className="market-quote-label">Insta sell</span> {bid || !onCheck ? instant : ''}
+        {bidOverpay !== undefined && <span className="pl pos"> +{formatMoney(bidOverpay)}</span>}
         {onCheck && <button className="link buy-order-check" onClick={onCheck} disabled={disabled}
           aria-label={`${busy ? 'Checking' : bid ? 'Refresh' : 'Check'} buy orders for ${item.marketHashName}`}>
           <span aria-live="polite">{busy ? 'Checking…' : bid ? 'Refresh' : 'Check buy orders'}</span>

@@ -1,5 +1,5 @@
-import { announceJournalUpdated, announcePricing, handleItemPriceRequests, handleSyncRequests } from '../app/messages';
-import { isSyncStale, priceItemFromCsfloat, syncFromCsfloat, type SyncOptions, type SyncOutcome } from '../app/sync';
+import { announceJournalUpdated, announcePricing, handleFloatCurveRequests, handleItemPriceRequests, handleSyncRequests } from '../app/messages';
+import { fetchFloatCurveFromCsfloat, isSyncStale, priceItemFromCsfloat, syncFromCsfloat, type SyncOptions, type SyncOutcome } from '../app/sync';
 import { CSFLOAT_ORIGIN } from '../io/csfloatSync';
 
 const DASHBOARD_URL = chrome.runtime.getURL('dashboard.html');
@@ -37,6 +37,7 @@ async function syncIfStale(): Promise<void> {
 
 handleSyncRequests(sync);
 handleItemPriceRequests((name) => queueMarketWork(() => priceItemFromCsfloat(name)));
+handleFloatCurveRequests((item, options) => queueMarketWork(() => fetchFloatCurveFromCsfloat(item, options)));
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: SYNC_INTERVAL_MINUTES });

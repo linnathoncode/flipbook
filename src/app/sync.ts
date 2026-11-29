@@ -1,7 +1,8 @@
 import { normalizeCsfloatTrades, type CsfloatTrade } from '../domain/csfloatTrades';
+import { estimatePeersFromPoints, needsFloatCurveFetch, peerBracketFor, pointInBracket } from '../domain/floatCurve';
 import { HOLDS_ID } from '../domain/folders';
 import { listingsInResponse, normalizeCsfloatListings } from '../domain/listings';
-import { duePriceNames, highestBuyOrder, itemPriceKey, FORCED_MIN_AGE_MS, PRICE_KEEP_MS, quoteFromResponse, RATE_LIMIT_PAUSE_MS, type PriceQuote } from '../domain/prices';
+import { duePriceNames, extractFloatPoints, highestBuyOrder, itemPriceKey, FORCED_MIN_AGE_MS, PRICE_KEEP_MS, priceAgeLimit, quoteFromResponse, RATE_LIMIT_PAUSE_MS, type PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
 import { loadJournal } from './actions';
 import { PRICE_REQUEST_GAP_MS, withCsfloatSession, type CsfloatSession } from '../io/csfloatSync';
@@ -131,7 +132,9 @@ async function lookupPrice(session: CsfloatSession, name: string, keepAfter: str
   }
   if ('failed' in answer) return 'failed';
   const quote = quoteFromResponse(name, answer.body, new Date().toISOString());
-  quote.instantSell = { ...(await loadPrices()).get(name)?.instantSell };
+  const previous = (await loadPrices()).get(name);
+  quote.instantSell = { ...previous?.instantSell };
+  if (previous?.floatPeers) quote.floatPeers = { ...previous.floatPeers };
   await savePrices([quote], keepAfter);
   for (const { item, listingId } of items) {
     await new Promise((resolve) => setTimeout(resolve, PRICE_REQUEST_GAP_MS));
@@ -182,6 +185,93 @@ async function refreshHeldPrices(session: CsfloatSession, force: boolean, onPric
   } finally {
     onPricing({ done: total, total });
   }
+}
+
+export type FloatCurveOutcome =
+  | { status: 'ok'; quote: PriceQuote }
+  | { status: 'no-tab' }
+  | { status: 'paused' }
+  | { status: 'failed' };
+
+/**
+ * Loads the float-price curve (and float-scoped peers for extreme tails) when opening item details.
+ * Returns immediately from IndexedDB when fresh; otherwise queries CSFloat quietly if a tab is open.
+ */
+export async function fetchFloatCurveFromCsfloat(
+  item: Item,
+  { openTabIfNeeded = false, force = false }: { openTabIfNeeded?: boolean; force?: boolean } = {},
+): Promise<FloatCurveOutcome> {
+  if (item.floatValue === undefined) return { status: 'failed' };
+  const name = item.marketHashName;
+  const now = new Date();
+  const quotes = await loadPrices();
+  const existing = quotes.get(name);
+
+  if (!force && existing && !needsFloatCurveFetch(item, existing, now)) {
+    return { status: 'ok', quote: existing };
+  }
+  if (pricesPaused(await loadSettings(), now)) return { status: 'paused' };
+
+  const keepAfter = new Date(now.getTime() - PRICE_KEEP_MS).toISOString();
+  const result = await withCsfloatSession({ openTabIfNeeded }, async (session): Promise<FloatCurveOutcome> => {
+    let quote = existing;
+    let fetchedBase = false;
+    const baseStale = !quote || !quote.samples?.length || now.getTime() - Date.parse(quote.fetchedAt) >= priceAgeLimit(quote, force);
+
+    if (baseStale) {
+      const answer = await session.cheapestListing(name);
+      if ('rateLimited' in answer) {
+        await pausePrices();
+        return { status: 'paused' };
+      }
+      if ('failed' in answer) return { status: 'failed' };
+      const fresh = quoteFromResponse(name, answer.body, new Date().toISOString());
+      fresh.instantSell = { ...quote?.instantSell };
+      if (quote?.floatPeers) fresh.floatPeers = { ...quote.floatPeers };
+      await savePrices([fresh], keepAfter);
+      quote = fresh;
+      fetchedBase = true;
+    }
+
+    if (!quote) return { status: 'failed' };
+
+    const bracket = peerBracketFor(item);
+    const key = itemPriceKey(item);
+    const storedPeer = quote.floatPeers?.[key];
+    const peerFresh = storedPeer && now.getTime() - Date.parse(storedPeer.fetchedAt) < priceAgeLimit(quote, force);
+    const inBracket = (quote.samples ?? []).filter(([fl]) => bracket && pointInBracket(fl, bracket)).length;
+
+    if (bracket && session.floatListings && (force || (!peerFresh && inBracket < 3))) {
+      if (fetchedBase) await new Promise((resolve) => setTimeout(resolve, PRICE_REQUEST_GAP_MS));
+      const peerAnswer = await session.floatListings(name, { min: bracket.min, max: bracket.max });
+      if ('rateLimited' in peerAnswer) {
+        await pausePrices();
+        return { status: 'ok', quote };
+      }
+      if ('body' in peerAnswer) {
+        const points = extractFloatPoints(peerAnswer.body);
+        const estimate = estimatePeersFromPoints(points, bracket, quote.priceCents);
+        quote = {
+          ...quote,
+          floatPeers: {
+            ...quote.floatPeers,
+            [key]: {
+              priceCents: estimate.priceCents,
+              peerCount: estimate.peerCount,
+              bracket,
+              fetchedAt: new Date().toISOString(),
+              points,
+            },
+          },
+        };
+        await savePrices([quote], keepAfter);
+      }
+    }
+
+    return { status: 'ok', quote };
+  });
+
+  return result ?? { status: 'no-tab' };
 }
 
 export function errorText(cause: unknown): string {

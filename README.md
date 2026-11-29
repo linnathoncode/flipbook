@@ -129,18 +129,15 @@ npm run typecheck
 npm run float-ranges   # refresh src/domain/floatRanges.json after a CS2 update adds skins
 ```
 
-[PLAN.md](PLAN.md) explains how matching works and why it's built this way.
-
 ### Releasing
 
 The version lives in `package.json` only. The build writes it into `dist/manifest.json` and shows it in Settings.
 Chrome wants plain numbers (`1.2.0`), and every upload to the Web Store needs a higher one than the last.
 
 1. Bump it: `npm version patch --no-git-tag-version` for fixes, `minor` for new features, `major` for changes people
-   have to relearn.
-2. Add an entry to [CHANGELOG.md](CHANGELOG.md) and commit.
-3. `npm run release` builds and writes `release/flipbook-<version>.zip`. It refuses to run with uncommitted changes.
-4. Upload the zip in the Chrome Web Store dashboard, then tag the commit: `git tag v<version> && git push origin v<version>`.
+   have to relearn, then commit.
+2. `npm run release` builds and writes `release/flipbook-<version>.zip`. It refuses to run with uncommitted changes.
+3. Upload the zip in the Chrome Web Store dashboard, then tag the commit: `git tag v<version> && git push origin v<version>`.
 
 Store updates install on their own and keep the journal in IndexedDB. If a release changes what's stored, raise
 `DB_VERSION` in `src/io/journalStore.ts` and add an upgrade step, so existing journals carry over.

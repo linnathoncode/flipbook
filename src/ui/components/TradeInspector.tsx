@@ -1,15 +1,30 @@
 /** The side panel that shows one trade in full when the sheet is wide enough. */
 import type { ReactNode } from 'react';
+import { effectivePeerQuote, tradeUpCutoff } from '../../domain/floatCurve';
 import { adjustedFloat } from '../../domain/floatRanges';
 import type { SheetRow } from '../../domain/listFilters';
+import type { PriceQuote } from '../../domain/prices';
+import { centsToDollars } from '../../domain/profit';
 import { formatDate, formatDays, formatFloat, formatMoney, formatPercent, formatSignedMoney } from '../format';
+import { FloatCurve } from './FloatCurve';
 import { HoverCardProvider } from './HoverCard';
 import { itemTitle, signClass } from './shared';
 import { Accessories, AdjustedFloatCell, Estimate, ListedTag, MarketActions, MarketPrices, MatchLabel, type FlipPricing } from './SheetCells';
 
-export function TradeInspector({ row, showMarketPrices, pricing }: { row: SheetRow; showMarketPrices: boolean; pricing?: FlipPricing }) {
+export function TradeInspector({
+  row,
+  showMarketPrices,
+  pricing,
+  onCurveLoaded,
+}: {
+  row: SheetRow;
+  showMarketPrices: boolean;
+  pricing?: FlipPricing;
+  onCurveLoaded?: (quote: PriceQuote) => void;
+}) {
   const title = itemTitle(row.item, (row.sell ?? row.buy)?.source);
   const open = row.status === 'open';
+  const quote = row.marketQuote ?? pricing?.quotes.get(row.item.marketHashName);
   return (
     <HoverCardProvider>
       <div className="trade-inspector" key={row.key}>
@@ -25,19 +40,44 @@ export function TradeInspector({ row, showMarketPrices, pricing }: { row: SheetR
             </strong>
           </div>
         )}
-        <TradeDetails row={row} inspector />
+        <FloatCurve item={row.item} quote={quote} open={open} onLoaded={onCurveLoaded} />
+        <TradeDetails row={row} inspector quoteOverride={quote} />
         <MarketActions row={row} pricing={open && !showMarketPrices ? pricing : undefined} />
-        {open && showMarketPrices && <MarketPrices item={row.item} quote={row.marketQuote}
+        {open && showMarketPrices && <MarketPrices item={row.item} quote={quote}
           onCheck={pricing && (() => pricing.onPrice(row))} busy={pricing?.active === row.key} disabled={pricing?.blocked} />}
       </div>
     </HoverCardProvider>
   );
 }
 
-export function TradeDetails({ row, inspector = false }: { row: SheetRow; inspector?: boolean }) {
+export function TradeDetails({
+  row,
+  inspector = false,
+  quoteOverride,
+  onCurveLoaded,
+}: {
+  row: SheetRow;
+  inspector?: boolean;
+  quoteOverride?: PriceQuote;
+  onCurveLoaded?: (quote: PriceQuote) => void;
+}) {
   const { item, quote } = row;
+  const marketQuote = quoteOverride ?? row.marketQuote;
+  const peer = effectivePeerQuote(item, marketQuote);
+  const cutoff = tradeUpCutoff(item);
   const facts: [string, ReactNode][] = [
     ['Adj. float', adjustedFloat(item) === undefined ? null : <AdjustedFloatCell item={item} />],
+    ['Float peers', peer ? (
+      <span className="flt">
+        <span>{formatMoney(centsToDollars(peer.priceCents))}</span>
+        <span className="capt">{peer.bracket.label} · {peer.peerCount} listed</span>
+      </span>
+    ) : null],
+    ['Trade-up', cutoff ? (
+      <span className={cutoff.clears ? 'tradeup-clears' : 'capt'}>
+        {cutoff.clears ? `Clears ${cutoff.targetWear} (≤ ${cutoff.maxFloat.toFixed(3)})` : `${cutoff.targetWear} cutoff ${cutoff.maxFloat.toFixed(3)}`}
+      </span>
+    ) : null],
     ['Pattern seed', item.floatValue === undefined ? null : item.paintSeed],
     ['Fade', item.fadePercent === undefined ? null : `${item.fadePercent.toFixed(1)}%`],
     ['Stickers and charms', item.stickers?.length || item.charms?.length ? <Accessories item={item} /> : null],
@@ -58,13 +98,16 @@ export function TradeDetails({ row, inspector = false }: { row: SheetRow; inspec
   }
   const available = facts.filter(([, value]) => value != null && value !== '');
   return (
-    <dl className="trade-details">
-      {available.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      {!inspector && <FloatCurve item={item} quote={marketQuote} open={row.status === 'open'} onLoaded={onCurveLoaded} />}
+      <dl className="trade-details">
+        {available.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }

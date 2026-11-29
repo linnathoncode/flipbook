@@ -16,8 +16,10 @@ export interface CsfloatSession {
   trades(): Promise<CsfloatTrade[]>;
   /** What the account has listed right now, as CSFloat sent it. */
   listings(steamId: string): Promise<unknown[]>;
-  /** The cheapest buy-now listing for one item. Callers space these out; see PRICE_REQUEST_GAP_MS. */
+  /** The cheapest buy-now listings (up to 50) for one item. Callers space these out; see PRICE_REQUEST_GAP_MS. */
   cheapestListing(name: string): Promise<CheapestListing>;
+  /** Buy-now listings scoped to a float range, for estimating peer prices on extreme floats. */
+  floatListings?(name: string, range: { min?: number; max?: number }): Promise<CheapestListing>;
   matchingBuyOrders(item: Item, listingId?: string): Promise<CheapestListing>;
 }
 
@@ -56,6 +58,7 @@ export async function withCsfloatSession<T>(
       trades: () => run(fetchTradePagesInPage, [PAGE_SIZE, MAX_PAGES]),
       listings: (steamId) => run(fetchListingPagesInPage, [steamId, LISTINGS_PAGE_SIZE, MAX_PAGES]),
       cheapestListing: (name) => run(fetchCheapestListingInPage, [name]),
+      floatListings: (name, range) => run(fetchFloatListingsInPage, [name, range.min, range.max]),
       matchingBuyOrders: async (item, listingId) => {
         if (listingId) return run(fetchMatchingBuyOrdersInPage, [item, listingId, undefined]);
         if (item.inspectLink && item.inspectSignature) return run(fetchMatchingBuyOrdersInPage, [item, undefined, undefined]);
@@ -131,10 +134,28 @@ async function fetchListingPagesInPage(steamId: string, pageSize: number, maxPag
   return { value: listings };
 }
 
-/** Runs in the csfloat.com page context. One price lookup; the background spaces them out. */
+/** Runs in the csfloat.com page context. One price lookup (up to 50 listings for the float curve). */
 async function fetchCheapestListingInPage(name: string): Promise<PageResult<CheapestListing>> {
-  const query = `market_hash_name=${encodeURIComponent(name)}&sort_by=lowest_price&type=buy_now&limit=1`;
+  const query = `market_hash_name=${encodeURIComponent(name)}&sort_by=lowest_price&type=buy_now&limit=50`;
   const response = await fetch(`/api/v1/listings?${query}`, { credentials: 'include' });
+  if (response.status === 429) return { value: { rateLimited: true } };
+  if (response.status === 401 || response.status === 403) {
+    return { error: 'Not logged in to CSFloat. Log in at csfloat.com and sync again.' };
+  }
+  return { value: response.ok ? { body: await response.json() } : { failed: true } };
+}
+
+/** Runs in the csfloat.com page context. Float-scoped buy-now lookup for tail peer pricing. */
+async function fetchFloatListingsInPage(name: string, minFloat?: number, maxFloat?: number): Promise<PageResult<CheapestListing>> {
+  const params = new URLSearchParams({
+    market_hash_name: name,
+    sort_by: 'lowest_price',
+    type: 'buy_now',
+    limit: '25',
+  });
+  if (minFloat !== undefined) params.set('min_float', String(minFloat));
+  if (maxFloat !== undefined) params.set('max_float', String(maxFloat));
+  const response = await fetch(`/api/v1/listings?${params}`, { credentials: 'include' });
   if (response.status === 429) return { value: { rateLimited: true } };
   if (response.status === 401 || response.status === 403) {
     return { error: 'Not logged in to CSFloat. Log in at csfloat.com and sync again.' };

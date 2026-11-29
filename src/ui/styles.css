@@ -666,9 +666,9 @@ input {
 .filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px var(--gutter);
+  align-items: flex-start;
+  gap: 10px 22px;
+  padding: 10px var(--gutter);
   border-bottom: 1px solid var(--rule);
   background: var(--side);
 }
@@ -678,16 +678,28 @@ input {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+  flex-basis: 100%;
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  max-width: 100%;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 
 .flabel {
-  margin-right: 4px;
   font-size: 12px;
   color: var(--muted);
-}
-
-.flabel:not(:first-child) {
-  margin-left: 12px;
+  white-space: nowrap;
 }
 
 .chip {
@@ -771,10 +783,17 @@ input {
   padding: 0;
   border: 0;
   background: transparent;
+  gap: 12px;
+}
+
+.sheet-inspector .filter-group {
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  gap: 6px;
 }
 
 .sheet-inspector .flabel {
-  flex-basis: 100%;
   margin-inline: 0;
 }
 
@@ -1701,12 +1720,18 @@ a.market-link:active {
   inset: 0;
   display: flex;
   height: 1lh;
+  white-space: nowrap;
   text-align: center;
   pointer-events: none;
 }
 
+.rolling-static {
+  flex: 0 0 auto;
+}
+
 .rolling-digit {
   display: block;
+  flex: 0 0 auto;
   width: 1ch;
   overflow: hidden;
 }
@@ -2863,4 +2888,131 @@ button:is(.btn, .chip):active:not(:disabled),
   .outcome-ascii {
     display: none;
   }
+}
+
+/* ---------- Float-price curve ---------- */
+
+.float-curve {
+  width: 100%;
+  padding: 10px 0 8px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.trade-detail-row .float-curve {
+  max-width: 660px;
+  margin-bottom: 10px;
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.float-curve-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.float-curve-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.float-curve-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.fc-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+  background: var(--muted);
+  opacity: 0.55;
+}
+
+.fc-dot.mine {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.fc-dot.cutoff {
+  background: var(--signal);
+  border-radius: 1px;
+  opacity: 1;
+}
+
+.fc-hatch {
+  display: inline-block;
+  width: 10px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--muted) 45%, transparent) 0 1.5px,
+    transparent 1.5px 4px
+  );
+}
+
+.float-curve-stage {
+  position: relative;
+  width: 100%;
+  height: 160px;
+}
+
+.float-curve-empty {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.float-curve-tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 15%);
+  white-space: nowrap;
+  z-index: 4;
+}
+
+.float-curve-refresh {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  pointer-events: none;
+}
+
+.tradeup-clears {
+  color: var(--signal);
+  font-weight: 500;
+}
+
+.chip.tinted:not(.included):not(.excluded) {
+  background: linear-gradient(to top, color-mix(in srgb, var(--r) 24%, transparent), transparent 76%), var(--bg);
+  border-color: color-mix(in srgb, var(--r) 34%, var(--rule-strong));
+}
+
+.chip.tinted:not(.included):not(.excluded):hover {
+  background: linear-gradient(to top, color-mix(in srgb, var(--r) 34%, transparent), transparent 80%), var(--hover);
+  border-color: color-mix(in srgb, var(--r) 46%, var(--rule-strong));
 }

@@ -1,9 +1,16 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { deleteFolder, renameFolder } from '../../app/actions';
 import { HOLDS_ID, isDefaultFolder, OTHER_ID, type Folder } from '../../domain/folders';
-import { ITEM_KINDS, itemKind, KIND_PLURAL } from '../../domain/itemKinds';
+import { ITEM_KINDS, KIND_PLURAL } from '../../domain/itemKinds';
 import { isWin } from '../../domain/profit';
-import { clearChips, EMPTY_FILTER, isNarrowed, isUnfiltered, pickResult, toggleExcludedKind, toggleExcludedResult, toggleKind, totalRows, type ListFilter, type ResultFilter, type SheetRow, type Sort } from '../../domain/listFilters';
+import {
+  activeFilterCount, CATEGORY_COLOR, CATEGORY_LABEL, clearChips, EMPTY_FILTER, EXTRA_LABEL, isNarrowed, isUnfiltered,
+  ITEM_CATEGORIES, ITEM_EXTRAS, pickResult,
+  RARITY_LABEL, RARITY_TIER_COLOR, RARITY_TIERS, toggleCategory, toggleExcludedCategory, toggleExcludedExtra,
+  toggleExcludedKind, toggleExcludedRarity, toggleExcludedResult, toggleExcludedWear, toggleExtra, toggleKind,
+  toggleRarity, toggleWear, totalRows, WEAR_COLOR, WEAR_SHORT, WEAR_TIERS,
+  type ListFilter, type ResultFilter, type SheetRow, type Sort,
+} from '../../domain/listFilters';
 import { formatMoney, formatPercent, formatSignedMoney, formatTimeAgo, plural } from '../format';
 import type { Selection } from '../useSelection';
 import type { AnalyticsDrilldown } from './AnalyticsScreen';
@@ -135,7 +142,7 @@ export function SheetScreen({
       onToggleDetails(expandedRow.key);
     } else inspectorHeading.current?.focus();
   };
-  const filterControls = <Filters rows={scopedRows} closedOnly={Boolean(drilldown)} filter={view.filter} onChange={view.setFilter}
+  const filterControls = <Filters closedOnly={Boolean(drilldown)} filter={view.filter} onChange={view.setFilter}
     excluding={excluding} setExcluding={setExcluding}
     onEscape={showInspector ? undefined : () => {
       (filtersTrigger.current ?? ledger.current)?.focus();
@@ -199,6 +206,7 @@ export function SheetScreen({
           onRowMenu={onRowMenu}
           onRowDrag={onRowDrag}
           onPickBuy={onPickBuy}
+          onCurveLoaded={onChange}
         />
       </div>
       {shown.length > SMALLEST_PAGE && <Pager view={view} page={page} pageCount={pageCount} total={shown.length} />}
@@ -214,7 +222,7 @@ export function SheetScreen({
             {expandedRow && <button className="btn ghost" onClick={showFilters}>Back to filters</button>}
           </div>
           {expandedRow
-            ? <TradeInspector row={expandedRow} showMarketPrices={holds} pricing={flipPricing} />
+            ? <TradeInspector row={expandedRow} showMarketPrices={holds} pricing={flipPricing} onCurveLoaded={onChange} />
             : filterControls}
         </aside>
       )}
@@ -460,8 +468,7 @@ function Toolbar({ view, shown, total, holds, hasSales, inspectorId, filtersTrig
   view: SheetView; shown: number; total: number; holds: boolean; hasSales: boolean; inspectorId?: string;
   filtersTrigger: RefObject<HTMLButtonElement>; filtersVisible: boolean; onFilters: () => void;
 }) {
-  const { kinds, result, excludedKinds, excludedResults } = view.filter;
-  const activeFilters = kinds.length + (result === 'all' ? 0 : 1) + excludedKinds.length + excludedResults.length;
+  const activeFilters = activeFilterCount(view.filter);
   return (
     <div className="toolbar">
       <label className="search-control">
@@ -512,14 +519,12 @@ function SelectionBar({ count, onMoveMenu, moveMenuOpen, onClear }: SelectionBar
   );
 }
 
-/** Only the kinds on this sheet get a chip. */
-function Filters({ rows, closedOnly, filter, onChange, excluding, setExcluding, onEscape }: {
-  rows: SheetRow[]; closedOnly: boolean; filter: ListFilter; onChange: (filter: ListFilter) => void;
+/** Shows all filter groups consistently across every sheet. */
+function Filters({ closedOnly, filter, onChange, excluding, setExcluding, onEscape }: {
+  closedOnly: boolean; filter: ListFilter; onChange: (filter: ListFilter) => void;
   excluding: boolean; setExcluding: (value: boolean) => void; onEscape?: () => void;
 }) {
   const mode = useRef<HTMLDivElement>(null);
-  const present = new Set(rows.map((row) => itemKind(row.item)));
-  const kinds = ITEM_KINDS.filter((kind) => present.has(kind) || filter.kinds.includes(kind) || filter.excludedKinds.includes(kind));
   const results = RESULTS.filter(({ value }) =>
     (!excluding || value !== 'all') && (!closedOnly || (value !== 'open' && value !== 'listed')));
 
@@ -539,40 +544,102 @@ function Filters({ rows, closedOnly, filter, onChange, excluding, setExcluding, 
           onChange(clearChips(filter));
         }}>Clear filters</button>}
       </div>
-      <span className="flabel">Type</span>
-      {kinds.map((kind) => {
-        const included = filter.kinds.includes(kind);
-        const excluded = filter.excludedKinds.includes(kind);
-        const toggleExcluded = () => onChange(toggleExcludedKind(filter, kind));
-        return <FilterChip key={kind} label={KIND_PLURAL[kind]} included={included} excluded={excluded} excluding={excluding}
-          onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(toggleKind(filter, kind))}
-          onExclude={toggleExcluded} />;
-      })}
-      <span className="flabel">Result</span>
-      {results.map(({ value, label }) => {
-        const included = filter.result === value;
-        const excluded = filter.excludedResults.includes(value);
-        const toggleExcluded = () => onChange(toggleExcludedResult(filter, value));
-        return <FilterChip key={value} label={label} included={included} excluded={excluded} excluding={excluding}
-          allResults={value === 'all'}
-          onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(pickResult(filter, included ? 'all' : value))}
-          onExclude={value === 'all' ? undefined : toggleExcluded} />;
-      })}
+      <div className="filter-group">
+        <span className="flabel">Type</span>
+        <div className="filter-chips">
+          {ITEM_KINDS.map((kind) => {
+            const included = filter.kinds.includes(kind);
+            const excluded = filter.excludedKinds.includes(kind);
+            const toggleExcluded = () => onChange(toggleExcludedKind(filter, kind));
+            return <FilterChip key={kind} label={KIND_PLURAL[kind]} included={included} excluded={excluded} excluding={excluding}
+              onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(toggleKind(filter, kind))}
+              onExclude={toggleExcluded} />;
+          })}
+        </div>
+      </div>
+      <div className="filter-group">
+        <span className="flabel">Result</span>
+        <div className="filter-chips">
+          {results.map(({ value, label }) => {
+            const included = filter.result === value;
+            const excluded = filter.excludedResults.includes(value);
+            const toggleExcluded = () => onChange(toggleExcludedResult(filter, value));
+            return <FilterChip key={value} label={label} included={included} excluded={excluded} excluding={excluding}
+              allResults={value === 'all'}
+              onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(pickResult(filter, included ? 'all' : value))}
+              onExclude={value === 'all' ? undefined : toggleExcluded} />;
+          })}
+        </div>
+      </div>
+      <div className="filter-group">
+        <span className="flabel">Category</span>
+        <div className="filter-chips">
+          {ITEM_CATEGORIES.map((cat) => {
+            const included = filter.categories.includes(cat);
+            const excluded = filter.excludedCategories.includes(cat);
+            const toggleExcluded = () => onChange(toggleExcludedCategory(filter, cat));
+            return <FilterChip key={cat} label={CATEGORY_LABEL[cat]} tint={CATEGORY_COLOR[cat]} included={included} excluded={excluded} excluding={excluding}
+              onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(toggleCategory(filter, cat))}
+              onExclude={toggleExcluded} />;
+          })}
+        </div>
+      </div>
+      <div className="filter-group">
+        <span className="flabel">Wear</span>
+        <div className="filter-chips">
+          {WEAR_TIERS.map((wear) => {
+            const included = filter.wears.includes(wear);
+            const excluded = filter.excludedWears.includes(wear);
+            const toggleExcluded = () => onChange(toggleExcludedWear(filter, wear));
+            return <FilterChip key={wear} label={WEAR_SHORT[wear]} title={wear} tint={WEAR_COLOR[wear]} included={included} excluded={excluded} excluding={excluding}
+              onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(toggleWear(filter, wear))}
+              onExclude={toggleExcluded} />;
+          })}
+        </div>
+      </div>
+      <div className="filter-group">
+        <span className="flabel">Quality</span>
+        <div className="filter-chips">
+          {RARITY_TIERS.map((rarity) => {
+            const included = filter.rarities.includes(rarity);
+            const excluded = filter.excludedRarities.includes(rarity);
+            const toggleExcluded = () => onChange(toggleExcludedRarity(filter, rarity));
+            return <FilterChip key={rarity} label={RARITY_LABEL[rarity]} tint={RARITY_TIER_COLOR[rarity]} included={included} excluded={excluded} excluding={excluding}
+              onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(toggleRarity(filter, rarity))}
+              onExclude={toggleExcluded} />;
+          })}
+        </div>
+      </div>
+      <div className="filter-group">
+        <span className="flabel">Extras</span>
+        <div className="filter-chips">
+          {ITEM_EXTRAS.map((extra) => {
+            const included = filter.extras.includes(extra);
+            const excluded = filter.excludedExtras.includes(extra);
+            const toggleExcluded = () => onChange(toggleExcludedExtra(filter, extra));
+            return <FilterChip key={extra} label={EXTRA_LABEL[extra]} included={included} excluded={excluded} excluding={excluding}
+              onActivate={excluded || (excluding && !included) ? toggleExcluded : () => onChange(toggleExtra(filter, extra))}
+              onExclude={toggleExcluded} />;
+          })}
+        </div>
+      </div>
     </div>
   );
 }
 
-function FilterChip({ label, included, excluded, excluding, allResults, onActivate, onExclude }: {
-  label: string; included: boolean; excluded: boolean; excluding: boolean; allResults?: boolean;
+function FilterChip({ label, title, tint, included, excluded, excluding, allResults, onActivate, onExclude }: {
+  label: string; title?: string; tint?: string; included: boolean; excluded: boolean; excluding: boolean; allResults?: boolean;
   onActivate: () => void; onExclude?: () => void;
 }) {
+  const full = title ?? label;
   const action = allResults ? 'Show all results'
-    : excluded ? `Clear exclusion for ${label}`
-    : included ? `Clear inclusion for ${label}`
-    : `${excluding ? 'Exclude' : 'Include'} ${label}`;
+    : excluded ? `Clear exclusion for ${full}`
+    : included ? `Clear inclusion for ${full}`
+    : `${excluding ? 'Exclude' : 'Include'} ${full}`;
   return (
-    <button type="button" className={`chip${excluded ? ' excluded' : included ? ' included' : ''}`}
-      aria-label={action} aria-description={allResults && included ? 'Selected' : undefined} onClick={onActivate}
+    <button type="button" className={`chip${tint ? ' tinted' : ''}${excluded ? ' excluded' : included ? ' included' : ''}`}
+      style={tint ? { '--r': tint } as CSSProperties : undefined}
+      title={title} aria-label={action} aria-description={allResults && included ? 'Selected' : undefined} onClick={onActivate}
       onContextMenu={onExclude && ((event) => {
         event.preventDefault();
         onExclude();
