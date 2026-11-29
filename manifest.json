@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "flipbook — CS2 trade journal for CSFloat",
+  "name": "flipbook - CS2 trade journal for CSFloat",
   "short_name": "flipbook",
   "description": "Pairs your CSFloat buys with your sells and shows what every flip made. Data stays on your machine.",
   "icons": {

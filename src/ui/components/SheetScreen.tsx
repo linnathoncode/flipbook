@@ -644,7 +644,7 @@ function FilterChip({ label, title, tint, included, excluded, excluding, allResu
         event.preventDefault();
         onExclude();
       })}>
-      {label}{excluded && <span aria-hidden="true"> ×</span>}
+      {label}
     </button>
   );
 }
