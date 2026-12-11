@@ -19,13 +19,30 @@ export function useJournal() {
   const [pricing, setPricing] = useState<PricingProgress>();
   const syncedOnOpen = useRef(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      setJournal(await loadJournal());
-      setError(undefined);
-    } catch (cause) {
-      setError(errorText(cause));
+  // Coalesced: a pricing pass reports once per item, and each report used to start its own
+  // full journal load (and matcher run) in parallel. Now at most one load runs, and calls that
+  // arrive meanwhile share a single follow-up load that sees all of their changes.
+  const loading = useRef<Promise<void> | undefined>(undefined);
+  const again = useRef(false);
+  const refresh = useCallback((): Promise<void> => {
+    if (loading.current) {
+      again.current = true;
+      return loading.current;
     }
+    const run = async () => {
+      do {
+        again.current = false;
+        try {
+          setJournal(await loadJournal());
+          setError(undefined);
+        } catch (cause) {
+          setError(errorText(cause));
+        }
+      } while (again.current);
+      loading.current = undefined;
+    };
+    loading.current = run();
+    return loading.current;
   }, []);
 
   const run = useCallback(async (forcePrices: boolean) => {
@@ -65,9 +82,10 @@ export function useJournal() {
   useEffect(() => {
     if (syncedOnOpen.current) return;
     syncedOnOpen.current = true;
-    void isSyncStale().then((stale) => {
-      if (stale) void sync();
-    });
+    isSyncStale().then(
+      (stale) => stale && void sync(),
+      (cause: unknown) => setError(errorText(cause)),
+    );
   }, [sync]);
 
   return { journal, error, refresh, sync, refreshPrices, syncState, pricing };

@@ -216,7 +216,7 @@ export async function fetchFloatCurveFromCsfloat(
   const result = await withCsfloatSession({ openTabIfNeeded }, async (session): Promise<FloatCurveOutcome> => {
     let quote = existing;
     let fetchedBase = false;
-    const baseStale = !quote || !quote.samples?.length || now.getTime() - Date.parse(quote.fetchedAt) >= priceAgeLimit(quote, force);
+    const baseStale = !quote?.samples || now.getTime() - Date.parse(quote.fetchedAt) >= priceAgeLimit(quote, force);
 
     if (baseStale) {
       const answer = await session.cheapestListing(name);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { addRule, moveTrades, releaseManualMatch, type Journal } from '../app/actions';
 import { requestItemPrice } from '../app/messages';
 import { errorText } from '../app/sync';
@@ -67,11 +67,15 @@ export function App() {
   // Only Holds gets priced; a price cached for the same item name would be stale anywhere else.
   const holds = current.kind === 'folder' && current.folderId === HOLDS_ID;
   const prices = holds ? journal?.prices : undefined;
-  const rows = section && journal ? sectionRows(section, journal.settings.feeRate, new Date(), { listed: journal.listed, prices }) : [];
+  // Rows only change with the journal or the sheet; typing in the search box used to rebuild them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => (section && journal ? sectionRows(section, journal.settings.feeRate, new Date(), { listed: journal.listed, prices }) : []), [journal, sheetKey, current.kind]);
   const hasSales = rows.some((row) => row.status !== 'open');
   const sort = SORT_KEYS.includes(storedSort.key) && sheetSortAvailable(storedSort.key, holds, hasSales) ? storedSort : DEFAULT_SORT;
-  const scopedRows = drilldown ? rows.filter((row) => row.status === 'closed' && row.sell && drilldown.sellIds.has(row.sell.id)) : rows;
-  const shown = sortRows(filterRows(scopedRows, filter), sort);
+  const scopedRows = useMemo(() => (drilldown ? rows.filter((row) => row.status === 'closed' && row.sell && drilldown.sellIds.has(row.sell.id)) : rows), [rows, drilldown]);
+  const filtered = useMemo(() => filterRows(scopedRows, filter), [scopedRows, filter]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => sortRows(filtered, sort), [filtered, sort.key, sort.descending]);
 
   const closeDetails = () => {
     detailsTrigger.current?.focus();
@@ -164,7 +168,12 @@ export function App() {
     const moving = selectedRows();
     setMenu(undefined);
     if (moving.length === 0) return;
-    await moveTrades(moving.flatMap((row) => row.tradeIds), target.id);
+    try {
+      await moveTrades(moving.flatMap((row) => row.tradeIds), target.id);
+    } catch (cause) {
+      show({ text: errorText(cause) });
+      return;
+    }
     selection.clear();
     await refresh();
     show({ text: `Moved ${plural(moving.length, 'item')} to ${target.name}.`, action: ruleOffer(moving, target, journal) });
@@ -209,8 +218,14 @@ export function App() {
   const unpair = async () => {
     const paired = selectedRows().filter((row) => row.match === 'manual' || row.match === 'tracker');
     setMenu(undefined);
-    await Promise.all(paired.map((row) => releaseManualMatch(row.sell!.id)));
+    const results = await Promise.allSettled(paired.map((row) => releaseManualMatch(row.sell!.id)));
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     selection.clear();
+    if (failed) {
+      await refresh();
+      show({ text: errorText(failed.reason) });
+      return;
+    }
     await refresh();
     show({ text: `Unpaired ${plural(paired.length, 'sale')}. flipbook will match ${paired.length === 1 ? 'it' : 'them'} again.` });
   };

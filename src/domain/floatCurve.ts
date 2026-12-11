@@ -190,7 +190,8 @@ export function effectivePeerQuote(
 /** Whether opening this item's details should fetch fresh curve or peer-bracket data from CSFloat. */
 export function needsFloatCurveFetch(item: Item, quote: PriceQuote | undefined, now: Date): boolean {
   if (item.floatValue === undefined) return false;
-  if (!quote || !quote.samples?.length) return true;
+  // Quotes from before samples were recorded have none; an empty list means CSFloat had no listings.
+  if (!quote?.samples) return true;
   if (now.getTime() - Date.parse(quote.fetchedAt) >= priceAgeLimit(quote, false)) return true;
 
   const bracket = peerBracketFor(item);

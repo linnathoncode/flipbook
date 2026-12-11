@@ -120,6 +120,7 @@ export function quoteFromResponse(name: string, body: unknown, fetchedAt: string
     priceCents: typeof cheapest?.price === 'number' ? cheapest.price : undefined,
     estimateCents: reference?.predicted_price ?? reference?.base_price,
     fetchedAt,
-    ...(samples.length > 0 ? { samples } : {}),
+    // Always present (even empty) so "no buy-now listings" reads as fetched, not as never fetched.
+    samples,
   };
 }

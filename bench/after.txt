@@ -1,0 +1,4 @@
+n=1000   matchTrades      0.70 ms   listedBuys(110 open, 55 listed)      0.04 ms   matches=445
+n=4000   matchTrades      2.85 ms   listedBuys(414 open, 207 listed)      0.15 ms   matches=1793
+n=10000  matchTrades      7.55 ms   listedBuys(1150 open, 575 listed)      0.51 ms   matches=4425
+floor (sort + nameKey x10000): 7.32 ms

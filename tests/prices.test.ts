@@ -45,12 +45,12 @@ describe('duePriceNames', () => {
 describe('quoteFromResponse', () => {
   it('takes the cheapest listing and CSFloat estimate from either response shape', () => {
     const listing = { price: 812, reference: { predicted_price: 790, base_price: 800 } };
-    expect(quoteFromResponse('A', [listing], 'now')).toEqual({ name: 'A', priceCents: 812, estimateCents: 790, fetchedAt: 'now' });
+    expect(quoteFromResponse('A', [listing], 'now')).toEqual({ name: 'A', priceCents: 812, estimateCents: 790, fetchedAt: 'now', samples: [] });
     expect(quoteFromResponse('A', { data: [listing] }, 'now').priceCents).toBe(812);
   });
 
   it('records that nothing is listed, so the name is not asked about again right away', () => {
-    expect(quoteFromResponse('A', { data: [] }, 'now')).toEqual({ name: 'A', priceCents: undefined, estimateCents: undefined, fetchedAt: 'now' });
+    expect(quoteFromResponse('A', { data: [] }, 'now')).toEqual({ name: 'A', priceCents: undefined, estimateCents: undefined, fetchedAt: 'now', samples: [] });
   });
 });
 

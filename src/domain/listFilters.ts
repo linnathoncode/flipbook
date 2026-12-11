@@ -488,15 +488,18 @@ export function sortRows(rows: SheetRow[], sort: Sort): SheetRow[] {
   const value = SORT_VALUE[sort.key];
   const direction = sort.descending ? -1 : 1;
   const openFirst = sort.key === 'bought';
-  return [...rows].sort((a, b) => {
-    if (openFirst && (a.status === 'open') !== (b.status === 'open')) return a.status === 'open' ? -1 : 1;
-    const left = value(a);
-    const right = value(b);
+  // Each key is computed once per row, not twice per comparison (the name key runs a regex).
+  const keyed = rows.map((row) => ({ row, open: row.status === 'open', v: value(row) }));
+  keyed.sort((a, b) => {
+    if (openFirst && a.open !== b.open) return a.open ? -1 : 1;
+    const left = a.v;
+    const right = b.v;
     if (left === undefined || right === undefined) return left === right ? 0 : left === undefined ? 1 : -1;
     if (left < right) return -direction;
     if (left > right) return direction;
     return 0;
   });
+  return keyed.map((k) => k.row);
 }
 
 export interface RowTotals {

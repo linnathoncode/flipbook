@@ -70,7 +70,8 @@ export async function withCsfloatSession<T>(
       },
     });
   } finally {
-    if (openedByUs) await chrome.tabs.remove(tabId);
+    // The user may have closed it already; that must not turn a finished sync into an error.
+    if (openedByUs) await chrome.tabs.remove(tabId).catch(() => undefined);
   }
 }
 
@@ -201,17 +202,41 @@ async function findCsfloatTab(): Promise<number | undefined> {
 async function openCsfloatTab(): Promise<{ tabId: number; openedByUs: boolean }> {
   const created = await chrome.tabs.create({ url: CSFLOAT_ORIGIN, active: false });
   if (created.id === undefined) throw new Error('Could not open a CSFloat tab.');
-  await waitForTabLoaded(created.id);
+  try {
+    await waitForTabLoaded(created.id);
+  } catch (error) {
+    await chrome.tabs.remove(created.id).catch(() => undefined);
+    throw error;
+  }
   return { tabId: created.id, openedByUs: true };
 }
 
+const TAB_LOAD_TIMEOUT_MS = 45_000;
+
+/**
+ * Resolves when the tab finishes loading; rejects if it is closed or never loads.
+ * Without the reject paths a closed or stuck tab left the sync pending forever, which
+ * blocked every later sync and row pricing until the browser restarted.
+ */
 function waitForTabLoaded(tabId: number): Promise<void> {
-  return new Promise((resolve) => {
-    const listener = (updatedId: number, info: chrome.tabs.OnUpdatedInfo) => {
-      if (updatedId !== tabId || info.status !== 'complete') return;
-      chrome.tabs.onUpdated.removeListener(listener);
-      resolve();
+  return new Promise((resolve, reject) => {
+    const done = (error?: Error) => {
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onRemoved.removeListener(onRemoved);
+      if (error) reject(error);
+      else resolve();
     };
-    chrome.tabs.onUpdated.addListener(listener);
+    const onUpdated = (updatedId: number, info: chrome.tabs.OnUpdatedInfo) => {
+      if (updatedId === tabId && info.status === 'complete') done();
+    };
+    const onRemoved = (removedId: number) => {
+      if (removedId === tabId) done(new Error('The CSFloat tab was closed before it loaded.'));
+    };
+    const timer = setTimeout(() => done(new Error('CSFloat took too long to load.')), TAB_LOAD_TIMEOUT_MS);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onRemoved.addListener(onRemoved);
+    // It may have finished loading before the listener was attached.
+    void chrome.tabs.get(tabId).then((tab) => tab.status === 'complete' && done(), () => done(new Error('The CSFloat tab was closed before it loaded.')));
   });
 }

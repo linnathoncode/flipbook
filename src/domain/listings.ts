@@ -51,11 +51,31 @@ export function normalizeCsfloatListings(raw: CsfloatListing[]): Listing[] {
 export function listedBuys(openBuys: Trade[], listings: Listing[]): Map<string, Listing> {
   const listed = new Map<string, Listing>();
   const oldestFirst = [...openBuys].sort((a, b) => a.at.localeCompare(b.at));
+  // One pass to index buys: the latest buy per float fingerprint, and float-less buys
+  // per name (oldest first, with a cursor past the ones already listed).
+  const latestByPrint = new Map<string, Trade>();
+  const floatlessByName = new Map<string, { list: Trade[]; head: number }>();
+  for (const buy of oldestFirst) {
+    const print = fingerprint(buy.item);
+    if (print) latestByPrint.set(print, buy);
+    if (buy.item.floatValue === undefined) {
+      const key = nameKey(buy.item.marketHashName);
+      const bucket = floatlessByName.get(key);
+      if (bucket) bucket.list.push(buy);
+      else floatlessByName.set(key, { list: [buy], head: 0 });
+    }
+  }
   for (const listing of listings) {
     const print = fingerprint(listing.item);
-    const buy = print
-      ? oldestFirst.filter((candidate) => fingerprint(candidate.item) === print).at(-1)
-      : oldestFirst.find((candidate) => candidate.item.floatValue === undefined && !listed.has(candidate.id) && nameKey(candidate.item.marketHashName) === nameKey(listing.item.marketHashName));
+    let buy: Trade | undefined;
+    if (print) buy = latestByPrint.get(print);
+    else {
+      const bucket = floatlessByName.get(nameKey(listing.item.marketHashName));
+      if (bucket) {
+        while (bucket.head < bucket.list.length && listed.has(bucket.list[bucket.head].id)) bucket.head++;
+        buy = bucket.list[bucket.head];
+      }
+    }
     if (buy && !listed.has(buy.id)) listed.set(buy.id, listing);
   }
   return listed;
