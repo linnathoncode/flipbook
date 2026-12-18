@@ -28,8 +28,8 @@ export async function requestSync(options: SyncOptions): Promise<SyncOutcome> {
 export function handleSyncRequests(sync: (options: SyncOptions) => Promise<SyncOutcome>): void {
   chrome.runtime.onMessage.addListener((message: Message, _sender, reply: (response: SyncReply) => void) => {
     if (message.type !== SYNC_REQUEST) return false;
-    const { openTabIfNeeded, forcePrices } = message as SyncRequest;
-    sync({ openTabIfNeeded, forcePrices })
+    const { openTabIfNeeded, forcePrices, pricesOnly } = message as SyncRequest;
+    sync({ openTabIfNeeded, forcePrices, pricesOnly })
       .then((outcome) => reply({ ok: true, outcome }))
       .catch((cause: unknown) => reply({ ok: false, error: errorText(cause) }));
     return true; // Keeps the channel open for the async reply.

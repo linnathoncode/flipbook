@@ -70,3 +70,50 @@ describe('accessories from CSFloat', () => {
     expect(trade.item.fadePercent).toBe(96.4);
   });
 });
+
+describe('trade holds from CSFloat', () => {
+  const base: CsfloatTrade = {
+    id: '1',
+    created_at: '2026-10-01T00:00:00Z',
+    state: 'pending',
+    buyer_id: 'me',
+    seller_id: 'them',
+    contract: { price: 1000, item: { market_hash_name: 'AK-47 | Redline (Field-Tested)' } },
+  };
+
+  it('reads trade_protection_ends_at when present', () => {
+    const [trade] = normalizeCsfloatTrades(
+      [{ ...base, trade_protection_ends_at: '2026-10-09T07:00:00Z', verify_sale_at: '2026-10-09T08:00:00Z' }],
+      'me',
+    );
+    expect(trade.tradeHoldUntil).toBe('2026-10-09T07:00:00Z');
+  });
+
+  it('ignores Go zero timestamps and falls back to verify_sale_at while pending', () => {
+    const [trade] = normalizeCsfloatTrades(
+      [{ ...base, trade_protection_ends_at: '0001-01-01T00:00:00Z', verify_sale_at: '2026-10-09T07:00:00Z' }],
+      'me',
+    );
+    expect(trade.tradeHoldUntil).toBe('2026-10-09T07:00:00Z');
+  });
+
+  it('estimates 7 days from accepted steam_offer when both timestamps are missing', () => {
+    const [trade] = normalizeCsfloatTrades(
+      [{ ...base, steam_offer: { state: 3, updated_at: '2026-10-01T12:00:00Z' } }],
+      'me',
+    );
+    expect(trade.tradeHoldUntil).toBe('2026-10-08T12:00:00.000Z');
+  });
+
+  it('leaves tradeHoldUntil unset for unaccepted pending offers and verified trades without protection', () => {
+    const [unaccepted, verified] = normalizeCsfloatTrades(
+      [
+        { ...base, id: '1', steam_offer: { state: 2, sent_at: '2026-10-01T12:00:00Z' } },
+        { ...base, id: '2', state: 'verified', verify_sale_at: '2026-10-09T07:00:00Z' },
+      ],
+      'me',
+    );
+    expect(unaccepted.tradeHoldUntil).toBeUndefined();
+    expect(verified.tradeHoldUntil).toBeUndefined();
+  });
+});

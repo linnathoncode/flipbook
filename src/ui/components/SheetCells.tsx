@@ -7,7 +7,7 @@ import { itemPriceKey, type PriceQuote } from '../../domain/prices';
 import { centsToDollars } from '../../domain/profit';
 import type { Item } from '../../domain/types';
 import { CSFLOAT_ORIGIN } from '../../io/csfloatSync';
-import { formatDate, formatFloat, formatMoney, formatPercent, formatSignedMoney, formatTimeAgo, roundTo } from '../format';
+import { formatDate, formatDateTime, formatFloat, formatMoney, formatPercent, formatSignedMoney, formatTimeAgo, formatTimeLeftLong, roundTo } from '../format';
 import { rarityColor } from '../rarity';
 import { steamImageUrl } from '../steamImages';
 import { useHoverCard, type CardContent } from './HoverCard';
@@ -29,21 +29,35 @@ export interface FlipPricing {
 /** A profit bar is full at this gain or loss, in percent. */
 export const PROFIT_BAR_LIMIT = 20;
 
-export function MarketActions({ row, pricing }: { row: SheetRow; pricing?: FlipPricing }) {
-  const name = row.item.marketHashName;
-  const bracket = peerBracketFor(row.item);
+function listingsHref(item: Item) {
+  const name = item.marketHashName;
+  const bracket = peerBracketFor(item);
   const params = new URLSearchParams({ market_hash_name: name, sort_by: 'lowest_price', type: 'buy_now' });
   if (bracket?.min !== undefined) params.set('min_float', String(bracket.min));
   if (bracket?.max !== undefined) params.set('max_float', String(bracket.max));
-  const href = `${CSFLOAT_ORIGIN}/search?${params}`;
+  return {
+    href: `${CSFLOAT_ORIGIN}/search?${params}`,
+    label: bracket ? `Listings ${bracket.label}` : 'Listings',
+  };
+}
+
+export function MarketActions({ row, pricing, onMoveToFlips }: { row: SheetRow; pricing?: FlipPricing; onMoveToFlips?: () => void }) {
+  const name = row.item.marketHashName;
+  const { href, label } = listingsHref(row.item);
   const quote = pricing?.requested.includes(row.key) ? pricing.quotes.get(name) : undefined;
   const busy = pricing?.active === row.key;
   const priceHint = quote && `Checked ${formatTimeAgo(quote.fetchedAt)}. Click to refresh.`;
   return (
     <span className="market-actions">
       <a className="market-link" href={href} target="_blank" rel="noreferrer" aria-label={`View CSFloat listings for ${name} (opens in a new tab)`}>
-        {bracket ? `Listings ${bracket.label}` : 'Listings'} <span aria-hidden="true">↗</span>
+        {label} <span aria-hidden="true">↗</span>
       </a>
+      {onMoveToFlips && (
+        <button type="button" className="link market-link move-to-flips" onClick={onMoveToFlips}
+          aria-label={`Move ${name} to Flips`}>
+          Move to Flips <span aria-hidden="true">→</span>
+        </button>
+      )}
       {pricing && (
         <button className="link market-link market-price" disabled={pricing.blocked} onClick={() => pricing.onPrice(row)} title={priceHint}
           aria-label={busy ? `Pricing ${name}` : quote ? `Refresh price for ${name}` : `Price item: ${name}`}>
@@ -54,6 +68,71 @@ export function MarketActions({ row, pricing }: { row: SheetRow; pricing?: FlipP
       )}
       {quote && <MarketPrices item={row.item} quote={quote} />}
     </span>
+  );
+}
+
+/** Shadow-column market cell on Flips: boxed Market quotes when priced, or hover-revealed Price item. */
+export function FlipMarketCell({ row, pricing }: { row: SheetRow; pricing: FlipPricing }) {
+  const name = row.item.marketHashName;
+  const quote = pricing.requested.includes(row.key) ? pricing.quotes.get(name) : undefined;
+  const busy = pricing.active === row.key;
+  const priceHint = quote ? `Refresh prices · Checked ${formatTimeAgo(quote.fetchedAt)}` : undefined;
+  const priceButton = (
+    <button
+      type="button"
+      className="link market-link market-price"
+      disabled={pricing.blocked}
+      onClick={() => pricing.onPrice(row)}
+      title={priceHint}
+      aria-label={busy ? `Pricing ${name}` : quote ? `Refresh prices for ${name}` : `Price item: ${name}`}
+    >
+      {busy ? (
+        <>
+          <span aria-live="polite">Pricing…</span>
+          <span className="row-price-signal"><Signal compact /></span>
+        </>
+      ) : quote ? (
+        <span aria-hidden="true">↻</span>
+      ) : (
+        <span>Price item</span>
+      )}
+    </button>
+  );
+
+  if (quote) {
+    return (
+      <div className="item-market-group">
+        <div className="item-market-head">
+          <span className="item-market-eyebrow">Market</span>
+          {priceButton}
+        </div>
+        <MarketPrices item={row.item} quote={quote} />
+      </div>
+    );
+  }
+
+  return (
+    <span className="item-row-actions" data-busy={busy || undefined}>
+      {priceButton}
+    </span>
+  );
+}
+
+/** Right side of the Item cell when no Market shadow column is shown, or on sold Holds rows. */
+function ItemMarketCluster({ row, pricing, onMoveToFlips }: { row: SheetRow; pricing?: FlipPricing; onMoveToFlips?: () => void }) {
+  const name = row.item.marketHashName;
+  if (!pricing && !onMoveToFlips) return null;
+
+  return (
+    <div className="item-market-plain">
+      {pricing && <FlipMarketCell row={row} pricing={pricing} />}
+      {onMoveToFlips && (
+        <button type="button" className="link market-link move-to-flips" onClick={onMoveToFlips}
+          aria-label={`Move ${name} to Flips`}>
+          Move to Flips <span aria-hidden="true">→</span>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -114,9 +193,15 @@ export function ListedTag({ listing }: { listing: ListedFor }) {
   const what = listing.auction ? 'Auction from' : 'Listed at';
   const hint = `${what} ${formatMoney(listing.price)} since ${formatDate(listing.listedAt)}. Nets ${formatSignedMoney(listing.net)} (${formatPercent(listing.percent)}) if it sells there.`;
   return (
-    <span className="tag listed" title={hint}>
+    <a
+      className="tag listed"
+      href={`${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`}
+      target="_blank"
+      rel="noreferrer"
+      title={hint}
+    >
       {listing.auction ? 'Auction' : 'Listed'} <RollingNumber value={listing.price} text={formatMoney(listing.price)} zero="$0.00" />
-    </span>
+    </a>
   );
 }
 
@@ -159,16 +244,18 @@ export function ProfitPercent({ percent, detailed }: { percent: number; detailed
   );
 }
 
-export function ItemCell({ row, detailed, isNew, pricing }: { row: SheetRow; detailed: boolean; isNew: boolean; pricing?: FlipPricing }) {
+export function ItemCell({ row, detailed, isNew, pricing, onMoveToFlips }: { row: SheetRow; detailed: boolean; isNew: boolean; pricing?: FlipPricing; onMoveToFlips?: () => void }) {
   const { item } = row;
   const title = itemTitle(item, (row.sell ?? row.buy)?.source);
   const pending = [row.buy, row.sell].some((trade) => trade?.state === 'pending');
-  const tags = (
-    <>
-      {isNew && <span className="tag new">New</span>}
-      {pending && <span className="tag pending">Pending</span>}
-    </>
-  );
+  const hold = row.tradeHold;
+  const holdLeft = hold ? formatTimeLeftLong(hold.until) : '';
+  const holdText = hold
+    ? `${hold.side === 'buy' ? 'Tradable' : 'Clears'}${holdLeft ? ` in ${holdLeft}` : ' soon'}`
+    : undefined;
+  const holdHint = hold
+    ? `${hold.side === 'buy' ? 'On Steam trade hold' : 'Sale in trade protection'} until ${formatDateTime(hold.until)}`
+    : undefined;
   const color = rarityColor(item) ?? 'var(--rule)';
   const hover = useHoverCard();
   const seed = item.paintSeed !== undefined && item.floatValue !== undefined ? `Seed ${item.paintSeed}` : undefined;
@@ -181,6 +268,8 @@ export function ItemCell({ row, detailed, isNew, pricing }: { row: SheetRow; det
     color,
   };
 
+  const { href: listingsUrl } = listingsHref(item);
+
   return (
     <div className="itm">
       {detailed ? (
@@ -188,11 +277,33 @@ export function ItemCell({ row, detailed, isNew, pricing }: { row: SheetRow; det
           <SteamImage iconUrl={item.iconUrl} width={128} height={96} />
         </span>
       ) : <span className="rar" style={{ '--r': color } as CSSProperties} aria-hidden="true" />}
-      <div className="item-title">
-        <span className="nm" {...hover(card)}>{title.name}</span>
-        {title.detail && <span className="wear">{title.detail}</span>}
-        {tags}
-        <MarketActions row={row} pricing={pricing} />
+      <div className="item-layout">
+        <div className="item-identity">
+          <div className="item-heading">
+            <a
+              className="nm nm-link"
+              href={listingsUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`View CSFloat listings for ${item.marketHashName} (opens in a new tab)`}
+              {...hover(card)}
+            >
+              {title.name}
+            </a>
+            {title.detail && <span className="wear">{title.detail}</span>}
+            {isNew && <span className="tag new">New</span>}
+          </div>
+          {(holdText || pending) && (
+            <div className="item-status">
+              {holdText ? (
+                <span className="tag trade-hold" title={holdHint}>{holdText}</span>
+              ) : (
+                <span className="tag pending">Pending</span>
+              )}
+            </div>
+          )}
+        </div>
+        <ItemMarketCluster row={row} pricing={pricing} onMoveToFlips={onMoveToFlips} />
       </div>
     </div>
   );

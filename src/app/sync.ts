@@ -23,6 +23,8 @@ export interface SyncOptions {
   openTabIfNeeded: boolean;
   /** Re-price held items even if their quotes are younger than usual. */
   forcePrices?: boolean;
+  /** Skip trade and stall syncing; only refresh held-item prices. */
+  pricesOnly?: boolean;
 }
 
 /** How far a price refresh has got. It's over once `done` reaches `total`. */
@@ -32,13 +34,29 @@ export interface PricingProgress {
 }
 
 export async function syncFromCsfloat(
-  { openTabIfNeeded, forcePrices = false }: SyncOptions,
+  { openTabIfNeeded, forcePrices = false, pricesOnly = false }: SyncOptions,
   onPricing: (progress: PricingProgress) => void = () => undefined,
 ): Promise<SyncOutcome> {
+  if (pricesOnly) {
+    const refreshed = await withCsfloatSession({ openTabIfNeeded }, async (session) => {
+      await refreshHeldPrices(session, forcePrices, onPricing);
+      return true;
+    });
+    if (!refreshed) return { status: 'skipped' };
+    return { status: 'synced', added: 0, total: (await loadTrades()).length };
+  }
   try {
     const summary = await withCsfloatSession({ openTabIfNeeded }, async (session) => {
       const ownerSteamId = await session.steamId();
-      const stored = await storeCsfloatTrades(await session.trades(), ownerSteamId);
+      const [settings, existing] = await Promise.all([loadSettings(), loadTrades()]);
+      const canStopEarly = settings.ownerSteamIdVerified && settings.ownerSteamId === ownerSteamId && existing.length > 0;
+      const tradeOptions = canStopEarly
+        ? {
+            knownVerifiedIds: existing.filter((t) => t.source === 'csfloat' && t.state === 'verified').map((t) => t.id),
+            pendingIds: existing.filter((t) => t.source === 'csfloat' && t.state === 'pending').map((t) => t.id),
+          }
+        : undefined;
+      const stored = await storeCsfloatTrades(await session.trades(tradeOptions), ownerSteamId, settings, existing);
       await syncListings(session, ownerSteamId);
       // Prices are a nice-to-have; each one shows its age, so a missed refresh is visible.
       await refreshHeldPrices(session, forcePrices, onPricing).catch(() => undefined);
@@ -58,9 +76,12 @@ export async function isSyncStale(now = Date.now()): Promise<boolean> {
   return !lastSyncAt || now - Date.parse(lastSyncAt) > STALE_AFTER_MS;
 }
 
-async function storeCsfloatTrades(raw: CsfloatTrade[], ownerSteamId: string): Promise<ImportSummary> {
-  const settings = await loadSettings();
-  const existing = await loadTrades();
+async function storeCsfloatTrades(
+  raw: CsfloatTrade[],
+  ownerSteamId: string,
+  settings: Awaited<ReturnType<typeof loadSettings>>,
+  existing: Awaited<ReturnType<typeof loadTrades>>,
+): Promise<ImportSummary> {
   const trades = normalizeCsfloatTrades(raw, ownerSteamId);
   const removedIds = raw
     .filter((trade) => trade.state === 'cancelled' || trade.state === 'failed')
@@ -78,7 +99,9 @@ async function storeCsfloatTrades(raw: CsfloatTrade[], ownerSteamId: string): Pr
     await updateSettings({ ownerSteamId, ownerSteamIdVerified: true });
   }
   const existingIds = new Set(existing.map((trade) => trade.id));
-  return { added: trades.filter((trade) => !existingIds.has(trade.id)).length, total: trades.length };
+  const added = trades.filter((trade) => !existingIds.has(trade.id)).length;
+  const total = (await loadTrades()).length;
+  return { added, total };
 }
 
 /**
@@ -108,8 +131,9 @@ export async function priceItemFromCsfloat(item: Item | string): Promise<PriceQu
   const keepAfter = new Date(now.getTime() - PRICE_KEEP_MS).toISOString();
   const journal = typeof item === 'string' ? undefined : await loadJournal();
   const listed = journal && [...journal.listed.values()].find((listing) => itemPriceKey(listing.item) === itemPriceKey(item as Item));
+  const limit = typeof item !== 'string' && item.floatValue === undefined ? 1 : 50;
   const result = await withCsfloatSession({ openTabIfNeeded: true }, (session) => lookupPrice(session, name, keepAfter,
-    typeof item === 'string' ? [] : [{ item, listingId: listed?.id }]));
+    typeof item === 'string' ? [] : [{ item, listingId: listed?.id }], limit));
   if (result === 'rateLimited') throw new Error('CSFloat paused price lookups for 30 minutes.');
   if (!result || result === 'failed') throw new Error('Could not get a price from CSFloat. Try again.');
   return result;
@@ -125,8 +149,14 @@ function pricesPaused({ pricesPausedUntil }: { pricesPausedUntil?: string }, now
   return pricesPausedUntil !== undefined && Date.parse(pricesPausedUntil) > now.getTime();
 }
 
-async function lookupPrice(session: CsfloatSession, name: string, keepAfter: string, items: { item: Item; listingId?: string }[] = []): Promise<PriceQuote | 'rateLimited' | 'failed'> {
-  const answer = await session.cheapestListing(name);
+async function lookupPrice(
+  session: CsfloatSession,
+  name: string,
+  keepAfter: string,
+  items: { item: Item; listingId?: string }[] = [],
+  limit = 50,
+): Promise<PriceQuote | 'rateLimited' | 'failed'> {
+  const answer = await session.cheapestListing(name, limit);
   if ('rateLimited' in answer) {
     return pausePrices();
   }
@@ -168,6 +198,7 @@ async function refreshHeldPrices(session: CsfloatSession, force: boolean, onPric
 
   const journal = await loadJournal();
   const held = journal.shelved.folders.get(HOLDS_ID)?.openBuys ?? [];
+  const namesWithFloat = new Set(held.filter((buy) => buy.item.floatValue !== undefined).map((buy) => buy.item.marketHashName));
   const cached = await loadPrices();
   const due = duePriceNames(held.map((buy) => buy.item.marketHashName), cached, now, force);
   if (due.length === 0) return;
@@ -179,7 +210,7 @@ async function refreshHeldPrices(session: CsfloatSession, force: boolean, onPric
   try {
     for (const [index, name] of due.entries()) {
       if (index > 0) await new Promise((resolve) => setTimeout(resolve, PRICE_REQUEST_GAP_MS));
-      if (await lookupPrice(session, name, keepAfter) === 'rateLimited') return;
+      if (await lookupPrice(session, name, keepAfter, [], namesWithFloat.has(name) ? 50 : 1) === 'rateLimited') return;
       onPricing({ done: index + 1, total });
     }
   } finally {

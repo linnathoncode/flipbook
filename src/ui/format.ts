@@ -3,6 +3,8 @@ import { DAY_MS } from '../domain/profit';
 const MINUS = '−';
 const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const shortDateWithYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const shortDateTime = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const shortDateTimeWithYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const monthName = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
 
@@ -27,6 +29,36 @@ export function formatDate(iso?: string, now = new Date()): string {
   if (!iso) return '';
   const date = new Date(iso);
   return (date.getFullYear() === now.getFullYear() ? shortDate : shortDateWithYear).format(date);
+}
+
+/** "Oct 18, 2:00 PM", with the year only when it isn't this year. */
+export function formatDateTime(iso?: string, now = new Date()): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  return (date.getFullYear() === now.getFullYear() ? shortDateTime : shortDateTimeWithYear).format(date);
+}
+
+/** Compact countdown for future timestamps: "5d", "1d 6h", "14h", "35m". Blank once passed. */
+export function formatTimeLeft(iso?: string, now = Date.now()): string {
+  if (!iso) return '';
+  const remaining = Date.parse(iso) - now;
+  if (!Number.isFinite(remaining) || remaining <= 0) return '';
+  if (remaining < HOUR_MS) return `${Math.max(1, Math.ceil(remaining / MINUTE_MS))}m`;
+  if (remaining < DAY_MS) return `${Math.ceil(remaining / HOUR_MS)}h`;
+  const days = Math.floor(remaining / DAY_MS);
+  const hours = Math.floor((remaining % DAY_MS) / HOUR_MS);
+  if (days < 2 && hours > 0) return `${days}d ${hours}h`;
+  return `${Math.ceil(remaining / DAY_MS)}d`;
+}
+
+/** Readable countdown for trade holds: "5 days", "1 day", "14 hours", "35 min". Blank once passed. */
+export function formatTimeLeftLong(iso?: string, now = Date.now()): string {
+  if (!iso) return '';
+  const remaining = Date.parse(iso) - now;
+  if (!Number.isFinite(remaining) || remaining <= 0) return '';
+  if (remaining < HOUR_MS) return `${Math.max(1, Math.ceil(remaining / MINUTE_MS))} min`;
+  if (remaining < DAY_MS) return plural(Math.ceil(remaining / HOUR_MS), 'hour');
+  return plural(Math.ceil(remaining / DAY_MS), 'day');
 }
 
 /** "Oct" for "2026-10". */

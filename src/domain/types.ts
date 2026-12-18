@@ -60,6 +60,8 @@ export interface Trade {
   item: Item;
   /** Overrides the default marketplace fee rate for this sell. */
   feeRate?: number;
+  /** ISO timestamp when Steam trade protection / trade hold ends for this trade. */
+  tradeHoldUntil?: string;
 }
 
 /**

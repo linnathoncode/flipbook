@@ -45,10 +45,10 @@ export function useJournal() {
     return loading.current;
   }, []);
 
-  const run = useCallback(async (forcePrices: boolean) => {
+  const run = useCallback(async (forcePrices: boolean, pricesOnly = false) => {
     setSyncState({ kind: 'syncing' });
     try {
-      await requestSync({ openTabIfNeeded: true, forcePrices });
+      await requestSync({ openTabIfNeeded: true, forcePrices, pricesOnly });
       setSyncState({ kind: 'idle' });
     } catch (cause) {
       setSyncState({ kind: 'failed', error: errorText(cause) });
@@ -57,8 +57,8 @@ export function useJournal() {
   }, [refresh]);
 
   const sync = useCallback(() => run(false), [run]);
-  /** Syncs and re-prices held items even if their quotes haven't run out yet. */
-  const refreshPrices = useCallback(() => run(true), [run]);
+  /** Refreshes held-item prices without re-syncing trade history or stall listings. */
+  const refreshPrices = useCallback(() => run(true, true), [run]);
 
   useEffect(() => {
     void refresh();

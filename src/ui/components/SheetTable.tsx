@@ -5,7 +5,7 @@ import type { Entry, Selection } from '../useSelection';
 import { HoverCardProvider } from './HoverCard';
 import { isAfter, signClass, SortHeader } from './shared';
 
-import { Estimate, FloatCell, ItemCell, MarketPrices, NetCell, PROFIT_BAR_LIMIT, ProfitPercent, type FlipPricing } from './SheetCells';
+import { Estimate, FlipMarketCell, FloatCell, ItemCell, MarketPrices, NetCell, PROFIT_BAR_LIMIT, ProfitPercent, type FlipPricing } from './SheetCells';
 import { RollingNumber } from './RollingNumber';
 import { TradeDetails } from './TradeInspector';
 import { ENTRY_MARKS, tradeOutcome, useOutcomeEntry } from './useOutcomeEntry';
@@ -37,6 +37,7 @@ interface Props {
   empty: ReactNode;
   onRowMenu: (event: MouseEvent, row: SheetRow) => void;
   onRowDrag: (event: DragEvent, row: SheetRow) => void;
+  onMoveToFlips?: (row: SheetRow) => void;
   onPickBuy: () => void;
   onCurveLoaded?: () => void;
 }
@@ -47,7 +48,7 @@ const HOLD_MS = 450;
 const HOLD_SLOP = 8;
 const isControl = (target: EventTarget) => target instanceof Element && Boolean(target.closest('button, a, input'));
 
-export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigger, detailsId, inlineDetails, onToggleDetails, detail, showMarketPrices, sort, onSort, selection, newSince, flipPricing, empty, onRowMenu, onRowDrag, onPickBuy, onCurveLoaded }: Props) {
+export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigger, detailsId, inlineDetails, onToggleDetails, detail, showMarketPrices, sort, onSort, selection, newSince, flipPricing, empty, onRowMenu, onRowDrag, onMoveToFlips, onPickBuy, onCurveLoaded }: Props) {
   const detailed = detail === 'detailed';
   const table = useRef<HTMLTableElement>(null);
   const { entry: outcomeEntry, finish: finishOutcomeEntry } = useOutcomeEntry(table, rows);
@@ -70,7 +71,13 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
   const header = { sort, onSort };
   // A listing alone doesn't add the price columns; on sheets without them it shows in the Net column.
   const showNet = !showMarketPrices || hasSales;
-  const leadingColumns = 4 + Number(hasSales) + Number(showMarketPrices);
+  const showFlipMarket = !showMarketPrices && Boolean(flipPricing) && rows.some((row) =>
+    row.status === 'open' && (
+      flipPricing!.active === row.key ||
+      (flipPricing!.requested.includes(row.key) && flipPricing!.quotes.has(row.item.marketHashName))
+    ),
+  );
+  const leadingColumns = 4 + Number(hasSales) + Number(showMarketPrices) + Number(showFlipMarket);
   const columnCount = leadingColumns + 1 + (hasSales ? 3 : 0) + (showMarketPrices ? 2 : 0) + Number(showNet);
   const metricColumns = columnCount - (hasSales ? 4 : 3);
 
@@ -123,6 +130,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
           <SortHeader label="Bought" sortKey="bought" numeric {...header} />
           {hasSales && <SortHeader label="Sold" sortKey="sold" numeric {...header} />}
           <SortHeader label="Item" sortKey="name" {...header} />
+          {showFlipMarket && <th className="n market-col" aria-label="Market" />}
           <SortHeader label="Float" sortKey="float" numeric {...header} />
           {showMarketPrices && <SortHeader label="Days held" sortKey="held" numeric {...header} />}
           <SortHeader label="Buy" sortKey="buyPrice" numeric {...header} />
@@ -172,6 +180,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                 aria-selected={selected}
                 data-outcome={outcome}
                 data-outcome-entry={asciiLines !== undefined ? true : undefined}
+                data-trade-hold={row.tradeHold ? true : undefined}
                 style={rowEntryAnimation ? { '--entry-delay': `${rowEntryAnimation.delay}ms` } as CSSProperties : undefined}
                 onAnimationEnd={row.key === outcomeEntry?.lastOutcome && !outcomeEntry.asciiDone ? (event) => {
                   if (event.animationName === 'outcome-light') finishOutcomeEntry();
@@ -225,9 +234,16 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                       aria-controls={expanded || !inlineDetails ? detailsId : undefined} onClick={() => onToggleDetails(row.key, true)}>
                       <span aria-hidden="true">›</span>
                     </button>
-                    <ItemCell row={row} detailed={detailed} isNew={isNew} pricing={row.status === 'open' && !showMarketPrices ? flipPricing : undefined} />
+                    <ItemCell row={row} detailed={detailed} isNew={isNew}
+                      pricing={row.status === 'open' && !showMarketPrices && !showFlipMarket ? flipPricing : undefined}
+                      onMoveToFlips={onMoveToFlips && row.status !== 'open' ? () => onMoveToFlips(row) : undefined} />
                   </div>
                 </td>
+                {showFlipMarket && (
+                  <td className="n market-col">
+                    {row.status === 'open' && flipPricing && <FlipMarketCell row={row} pricing={flipPricing} />}
+                  </td>
+                )}
                 <td className="n m"><FloatCell item={row.item} detailed={detailed} /></td>
                 {showMarketPrices && <td className="n m">{formatDays(row.held)}</td>}
                 <td className="n">{formatMoney(row.buyPrice)}</td>

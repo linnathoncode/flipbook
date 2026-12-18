@@ -32,6 +32,7 @@ const RESULTS: { value: ResultFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'open', label: 'Open' },
   { value: 'listed', label: 'Listed' },
+  { value: 'tradeHold', label: 'Trade hold' },
   { value: 'win', label: 'Flips' },
   { value: 'loss', label: 'Flops' },
 ];
@@ -76,6 +77,8 @@ interface Props {
   flipPricing?: FlipPricing;
   onRowMenu: (event: MouseEvent, row: SheetRow) => void;
   onRowDrag: (event: DragEvent, row: SheetRow) => void;
+  onMoveToFlips?: (row: SheetRow) => void;
+  onMoveAllSoldToFlips?: () => void;
   onPickBuy: () => void;
   onFolderDeleted: () => void;
   onChange: () => void;
@@ -86,7 +89,7 @@ const WIDE_INSPECTOR = '(min-width: 1760px)';
 export function SheetScreen({
   adaptive, expandedKey, detailsTrigger, onToggleDetails, drilldown, onBackToAnalytics, onClearDrilldown,
   folder, rows, scopedRows, shown, hasSales, view, selection, newSince, sync, onMoveMenu, moveMenuOpen, flipPricing, onRowMenu, onRowDrag,
-  onPickBuy, onFolderDeleted, onChange,
+  onMoveToFlips, onMoveAllSoldToFlips, onPickBuy, onFolderDeleted, onChange,
 }: Props) {
   const sheet = useRef<HTMLDivElement>(null);
   const inspectorHeading = useRef<HTMLHeadingElement>(null);
@@ -165,7 +168,7 @@ export function SheetScreen({
           </section>
         ) : (
           <div className={folder?.id === HOLDS_ID ? 'kpis holds-kpis' : 'kpis'}>
-            <SheetKpis folder={folder} rows={rows} sync={sync} />
+            <SheetKpis folder={folder} rows={rows} sync={sync} onMoveAllSoldToFlips={onMoveAllSoldToFlips} />
           </div>
         )}
       </header>
@@ -205,6 +208,7 @@ export function SheetScreen({
           }
           onRowMenu={onRowMenu}
           onRowDrag={onRowDrag}
+          onMoveToFlips={onMoveToFlips}
           onPickBuy={onPickBuy}
           onCurveLoaded={onChange}
         />
@@ -222,7 +226,7 @@ export function SheetScreen({
             {expandedRow && <button className="btn ghost" onClick={showFilters}>Back to filters</button>}
           </div>
           {expandedRow
-            ? <TradeInspector row={expandedRow} showMarketPrices={holds} pricing={flipPricing} onCurveLoaded={onChange} />
+            ? <TradeInspector row={expandedRow} showMarketPrices={holds} pricing={flipPricing} onMoveToFlips={onMoveToFlips} onCurveLoaded={onChange} />
             : filterControls}
         </aside>
       )}
@@ -275,13 +279,14 @@ function SheetNote({ folder }: { folder?: Folder }) {
     return <p className="note">Sales with no buy on record land here on their own. To file a sale under Flips, select its row and choose Move to.</p>;
   }
   if (folder.id === HOLDS_ID) {
-    return <p className="note">Items you bought to keep or use. They don't count toward your flip totals. When you decide to sell an item, select its row and choose Move to.</p>;
+    return <p className="note">Items you bought to keep or use. They don't count toward your flip totals. Once one sells, move it straight to Flips from its row.</p>;
   }
   return <p className="note">Nothing in this folder counts toward your flip totals or the export.</p>;
 }
 
-function SheetKpis({ folder, rows, sync }: { folder?: Folder; rows: SheetRow[]; sync: SyncProps }) {
+function SheetKpis({ folder, rows, sync, onMoveAllSoldToFlips }: { folder?: Folder; rows: SheetRow[]; sync: SyncProps; onMoveAllSoldToFlips?: () => void }) {
   const open = rows.filter((row) => row.status === 'open');
+  const sold = rows.filter((row) => row.status !== 'open');
   const sales = rows.filter((row) => row.status === 'sale');
   const sum = (list: SheetRow[], pick: (row: SheetRow) => number | undefined) => list.reduce((total, row) => total + (pick(row) ?? 0), 0);
 
@@ -300,7 +305,7 @@ function SheetKpis({ folder, rows, sync }: { folder?: Folder; rows: SheetRow[]; 
       <>
         <Kpi label="Holding" value={open.length} />
         <Kpi label="Total buy cost" value={<RollingNumber value={buyCost} text={formatMoney(buyCost)} zero="$0.00" />} />
-        <HoldValue open={open} sync={sync} />
+        <HoldValue open={open} soldCount={sold.length} sync={sync} onMoveAllSoldToFlips={onMoveAllSoldToFlips} />
       </>
     );
   }
@@ -319,7 +324,7 @@ function SheetKpis({ folder, rows, sync }: { folder?: Folder; rows: SheetRow[]; 
 }
 
 /** What held items sell for on CSFloat now, and what selling all of them would make. */
-function HoldValue({ open, sync }: { open: SheetRow[]; sync: SyncProps }) {
+function HoldValue({ open, soldCount, sync, onMoveAllSoldToFlips }: { open: SheetRow[]; soldCount: number; sync: SyncProps; onMoveAllSoldToFlips?: () => void }) {
   const priced = open.filter((row) => row.quote);
   const oldest = priced.map((row) => row.quote!.fetchedAt).sort()[0];
   const paused = sync.pricesPausedUntil !== undefined && Date.parse(sync.pricesPausedUntil) > Date.now();
@@ -351,6 +356,11 @@ function HoldValue({ open, sync }: { open: SheetRow[]; sync: SyncProps }) {
         <button className="btn" onClick={sync.onRefreshPrices} disabled={refreshing || paused || pricing !== undefined || sync.rowPricing}>
           {pricing ? 'Pricing\u2026' : refreshing ? 'Syncing\u2026' : 'Refresh prices'}
         </button>
+        {soldCount > 0 && onMoveAllSoldToFlips && (
+          <button className="btn pri" onClick={onMoveAllSoldToFlips}>
+            Move {plural(soldCount, 'sold item')} to Flips
+          </button>
+        )}
         {pricing && (
           <div className="pricing-line" role="progressbar" aria-label="Pricing held items" aria-valuemin={0} aria-valuemax={pricing.total} aria-valuenow={pricing.done}>
             <i style={{ width: `${(pricing.done / pricing.total) * 100}%` }} />

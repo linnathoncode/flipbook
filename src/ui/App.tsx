@@ -13,6 +13,7 @@ import { PAGE_SIZES, SheetScreen, sheetSortAvailable, type PageSize, type SheetV
 import { rowEntry, type RowDetail } from './components/SheetTable';
 import { Sidebar, type PlaceCounts } from './components/Sidebar';
 import { Signal } from './components/Signal';
+import { itemTitle } from './components/shared';
 import type { SyncProps } from './components/TitleBar';
 import { plural } from './format';
 import { isSheet, type Place } from './places';
@@ -201,6 +202,45 @@ export function App() {
     if (target) void move({ id: target.id, name: target.name });
   };
 
+  const moveRowToFlips = async (row: SheetRow) => {
+    await moveHoldRowsToFlips([row], itemTitle(row.item, (row.sell ?? row.buy)?.source).name);
+  };
+
+  const moveAllSoldToFlips = async () => {
+    const sold = rows.filter((row) => row.status !== 'open');
+    if (sold.length === 0) return;
+    await moveHoldRowsToFlips(sold, plural(sold.length, 'sold item'));
+  };
+
+  const moveHoldRowsToFlips = async (moving: SheetRow[], label: string) => {
+    setMenu(undefined);
+    const tradeIds = moving.flatMap((row) => row.tradeIds);
+    try {
+      await moveTrades(tradeIds, null);
+    } catch (cause) {
+      show({ text: errorText(cause) });
+      return;
+    }
+    if (moving.some((row) => selection.has(row.key))) selection.clear();
+    if (moving.some((row) => row.key === expandedKey)) setExpandedKey(undefined);
+    await refresh();
+    show({
+      text: `Moved ${label} to Flips.`,
+      action: {
+        label: 'Undo',
+        run: async () => {
+          try {
+            await moveTrades(tradeIds, HOLDS_ID);
+            await refresh();
+            show({ text: `Moved ${label} back to Holds.` });
+          } catch (cause) {
+            show({ text: errorText(cause) });
+          }
+        },
+      },
+    });
+  };
+
   const priceFlip = async (row: SheetRow) => {
     if (priceBusy) return;
     setPricingFlip(row.key);
@@ -300,6 +340,8 @@ export function App() {
             } : undefined}
             onRowMenu={onRowMenu}
             onRowDrag={onRowDrag}
+            onMoveToFlips={holds ? (row) => void moveRowToFlips(row) : undefined}
+            onMoveAllSoldToFlips={holds ? () => void moveAllSoldToFlips() : undefined}
             onPickBuy={() => navigate({ kind: 'review' })}
             onFolderDeleted={() => {
               navigate({ kind: 'flips' });

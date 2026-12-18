@@ -6,7 +6,7 @@ import type { UnmatchedEntry } from './journal';
 import type { Listing } from './listings';
 import type { PriceQuote } from './prices';
 import { centsToDollars, DAY_MS, heldDays, isWin, type Flip } from './profit';
-import type { Item, MatchConfidence, Trade } from './types';
+import type { Item, MatchConfidence, Trade, TradeSide } from './types';
 
 /**
  * One line of a sheet: a closed flip, a buy not sold yet, or a sale with no paired buy.
@@ -38,6 +38,15 @@ export interface SheetRow {
   /** An open buy priced at what it sells for on CSFloat now, and what selling there would make. */
   quote?: PricedAt;
   marketQuote?: PriceQuote;
+  /** Active Steam trade hold or trade protection window on this row's buy or sell. */
+  tradeHold?: TradeHold;
+}
+
+export interface TradeHold {
+  /** ISO timestamp when Steam trade protection / trade hold ends. */
+  until: string;
+  /** 'buy' when the bought item is trade-locked; 'sell' when the sale is still in trade protection. */
+  side: TradeSide;
 }
 
 export interface PricedAt {
@@ -60,6 +69,7 @@ export interface MarketData {
 }
 
 export interface ListedFor {
+  id: string;
   price: number;
   listedAt: string;
   auction: boolean;
@@ -70,12 +80,19 @@ export interface ListedFor {
 export function sectionRows(section: Section, feeRate: number, now: Date, market: MarketData = {}): SheetRow[] {
   return [
     ...section.openBuys.map((buy) => openRow(buy, now, feeRate, market.listed?.get(buy.id), market.prices?.get(buy.item.marketHashName))),
-    ...section.flips.map(flipRow),
-    ...section.sales.map((entry) => saleRow(entry, feeRate)),
+    ...section.flips.map((flip) => flipRow(flip, now)),
+    ...section.sales.map((entry) => saleRow(entry, feeRate, now)),
   ];
 }
 
-function flipRow(flip: Flip): SheetRow {
+function activeTradeHold(trade: Trade | undefined, now: Date): TradeHold | undefined {
+  if (!trade?.tradeHoldUntil) return undefined;
+  const endsAt = Date.parse(trade.tradeHoldUntil);
+  if (!Number.isFinite(endsAt) || endsAt <= now.getTime()) return undefined;
+  return { until: trade.tradeHoldUntil, side: trade.side };
+}
+
+function flipRow(flip: Flip, now: Date): SheetRow {
   return {
     key: `flip:${flip.sell.id}`,
     status: 'closed',
@@ -95,6 +112,7 @@ function flipRow(flip: Flip): SheetRow {
     net: flip.netProfit,
     percent: flip.profitPercent,
     held: heldDays(flip),
+    tradeHold: activeTradeHold(flip.sell, now) ?? activeTradeHold(flip.buy, now),
   };
 }
 
@@ -115,6 +133,7 @@ function openRow(buy: Trade, now: Date, feeRate: number, listing?: Listing, quot
     listing: listing && listedFor(listing, buyPrice, feeRate),
     quote: quote && priceCents !== undefined ? pricedAt(quote, priceCents, buyPrice, feeRate, peer) : undefined,
     marketQuote: quote,
+    tradeHold: activeTradeHold(buy, now),
   };
 }
 
@@ -135,7 +154,7 @@ function pricedAt(
 }
 
 function listedFor(listing: Listing, buyPrice: number, feeRate: number): ListedFor {
-  return { ...ifSoldAt(centsToDollars(listing.priceCents), buyPrice, feeRate), listedAt: listing.listedAt, auction: listing.auction };
+  return { id: listing.id, ...ifSoldAt(centsToDollars(listing.priceCents), buyPrice, feeRate), listedAt: listing.listedAt, auction: listing.auction };
 }
 
 /** What an open buy would make sold at `price`, after the fee, the same way a closed flip is worked out. */
@@ -144,7 +163,7 @@ function ifSoldAt(price: number, buyPrice: number, feeRate: number) {
   return { price, net, percent: buyPrice > 0 ? (net / buyPrice) * 100 : 0 };
 }
 
-function saleRow(entry: UnmatchedEntry, feeRate: number): SheetRow {
+function saleRow(entry: UnmatchedEntry, feeRate: number, now: Date): SheetRow {
   const sellPrice = centsToDollars(entry.sell.priceCents);
   return {
     key: `sale:${entry.sell.id}`,
@@ -156,10 +175,11 @@ function saleRow(entry: UnmatchedEntry, feeRate: number): SheetRow {
     soldAt: entry.sell.at,
     sellPrice,
     fee: sellPrice * (entry.sell.feeRate ?? feeRate),
+    tradeHold: activeTradeHold(entry.sell, now),
   };
 }
 
-export type ResultFilter = 'all' | 'open' | 'listed' | 'win' | 'loss';
+export type ResultFilter = 'all' | 'open' | 'listed' | 'tradeHold' | 'win' | 'loss';
 
 export const ITEM_CATEGORIES = ['normal', 'stattrak', 'souvenir'] as const;
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
@@ -448,6 +468,7 @@ export function filterRows(rows: SheetRow[], filter: ListFilter): SheetRow[] {
 function matchesResult(row: SheetRow, result: ResultFilter): boolean {
   if (result === 'open') return row.status === 'open';
   if (result === 'listed') return row.listing !== undefined;
+  if (result === 'tradeHold') return row.tradeHold !== undefined;
   if (result === 'win') return row.net !== undefined && isWin(row.net);
   if (result === 'loss') return row.net !== undefined && !isWin(row.net);
   return true;

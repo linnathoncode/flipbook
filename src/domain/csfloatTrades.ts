@@ -7,6 +7,15 @@ export interface CsfloatTrade {
   state: string;
   buyer_id: string;
   seller_id: string;
+  accepted_at?: string;
+  verify_sale_at?: string;
+  trade_protection_ends_at?: string;
+  verified_at?: string;
+  steam_offer?: {
+    state?: number;
+    sent_at?: string;
+    updated_at?: string;
+  };
   contract: {
     price: number;
     item: CsfloatItem;
@@ -42,6 +51,34 @@ export interface CsfloatTradesPage {
 
 const STAR = '★';
 const KEPT_STATES: ReadonlySet<string> = new Set<TradeState>(['verified', 'pending']);
+/** Go's zero time.Time serializes as 0001-01-01; ignore anything before CS existed on Steam. */
+const MIN_VALID_TIMESTAMP = Date.UTC(2012, 0, 1);
+const STEAM_OFFER_ACCEPTED = 3;
+const STEAM_TRADE_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
+
+function validIso(value?: string): string | undefined {
+  if (!value) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && parsed >= MIN_VALID_TIMESTAMP ? value : undefined;
+}
+
+/**
+ * When Steam trade protection ends for this CSFloat trade, if CSFloat reported it.
+ * Reads `trade_protection_ends_at`, falls back to `verify_sale_at` while pending, and
+ * finally estimates 7 days from offer acceptance if CSFloat omitted both timestamps.
+ */
+function tradeHoldUntil(trade: CsfloatTrade): string | undefined {
+  const explicit = validIso(trade.trade_protection_ends_at);
+  if (explicit) return explicit;
+  if (trade.state !== 'pending') return undefined;
+  const verifyAt = validIso(trade.verify_sale_at);
+  if (verifyAt) return verifyAt;
+  if (trade.steam_offer?.state === STEAM_OFFER_ACCEPTED) {
+    const acceptedAt = validIso(trade.steam_offer.updated_at) ?? validIso(trade.accepted_at);
+    if (acceptedAt) return new Date(Date.parse(acceptedAt) + STEAM_TRADE_HOLD_MS).toISOString();
+  }
+  return undefined;
+}
 
 /**
  * The account owner is the only Steam ID present on every trade,
@@ -59,15 +96,19 @@ export function normalizeCsfloatTrades(raw: CsfloatTrade[], ownerSteamId: string
   return raw
     .filter((trade) => KEPT_STATES.has(trade.state))
     .filter((trade) => trade.buyer_id === ownerSteamId || trade.seller_id === ownerSteamId)
-    .map((trade) => ({
-      id: trade.id,
-      side: trade.buyer_id === ownerSteamId ? 'buy' : 'sell',
-      state: trade.state as TradeState,
-      priceCents: trade.contract.price,
-      at: trade.created_at,
-      source: 'csfloat',
-      item: normalizeItem(trade.contract.item),
-    }));
+    .map((trade) => {
+      const holdUntil = tradeHoldUntil(trade);
+      return {
+        id: trade.id,
+        side: trade.buyer_id === ownerSteamId ? 'buy' : 'sell',
+        state: trade.state as TradeState,
+        priceCents: trade.contract.price,
+        at: trade.created_at,
+        source: 'csfloat',
+        item: normalizeItem(trade.contract.item),
+        ...(holdUntil ? { tradeHoldUntil: holdUntil } : {}),
+      };
+    });
 }
 
 export function normalizeItem(raw: CsfloatItem): Item {

@@ -1,5 +1,6 @@
 import { buildJournalView } from '../src/domain/journal';
 import { EMPTY_FILTER, filterRows, pickResult, sectionRows, sortRows, toggleExcludedKind, toggleExcludedResult, toggleKind, totalRows, type SheetRow } from '../src/domain/listFilters';
+import { formatTimeLeft, formatTimeLeftLong } from '../src/ui/format';
 import { skin, sticker, trade } from './builders';
 
 const NOW = new Date('2026-10-15T12:00:00Z');
@@ -114,5 +115,43 @@ describe('totalRows', () => {
   it('leaves totals blank when nothing has that figure', () => {
     const { open } = rowsFor();
     expect(totalRows([open])).toMatchObject({ sell: undefined, net: undefined, weightedPercent: undefined });
+  });
+});
+
+describe('trade holds', () => {
+  it('exposes active trade holds on open buys and closed flips and filters by them', () => {
+    const lockedBuy = { ...trade('buy', skin({ floatValue: 0.11 }), '2026-10-14T00:00:00Z', 1000), state: 'pending' as const, tradeHoldUntil: '2026-10-21T07:00:00Z' };
+    const expiredBuy = { ...trade('buy', skin({ floatValue: 0.22 }), '2026-10-01T00:00:00Z', 1000), tradeHoldUntil: '2026-10-09T07:00:00Z' };
+    const sellBuy = trade('buy', skin({ floatValue: 0.33 }), '2026-10-01T00:00:00Z', 1000);
+    const protectedSell = { ...trade('sell', skin({ floatValue: 0.33 }), '2026-10-14T00:00:00Z', 1300), state: 'pending' as const, tradeHoldUntil: '2026-10-22T07:00:00Z' };
+
+    const view = buildJournalView([lockedBuy, expiredBuy, sellBuy, protectedSell], [], 0);
+    const rows = sectionRows({ flips: view.flips, openBuys: view.openBuys, sales: view.unmatchedSells }, 0.02, NOW);
+
+    const lockedRow = rows.find((row) => row.buy?.id === lockedBuy.id)!;
+    const expiredRow = rows.find((row) => row.buy?.id === expiredBuy.id)!;
+    const protectedRow = rows.find((row) => row.sell?.id === protectedSell.id)!;
+
+    expect(lockedRow.tradeHold).toEqual({ until: '2026-10-21T07:00:00Z', side: 'buy' });
+    expect(expiredRow.tradeHold).toBeUndefined();
+    expect(protectedRow.tradeHold).toEqual({ until: '2026-10-22T07:00:00Z', side: 'sell' });
+
+    expect(keys(filterRows(rows, { ...EMPTY_FILTER, result: 'tradeHold' }))).toEqual([lockedRow.key, protectedRow.key]);
+    expect(keys(filterRows(rows, toggleExcludedResult(EMPTY_FILTER, 'tradeHold')))).toEqual([expiredRow.key]);
+  });
+
+  it('formats remaining trade hold time cleanly', () => {
+    const now = Date.parse('2026-10-15T12:00:00Z');
+    expect(formatTimeLeft('2026-10-15T12:35:00Z', now)).toBe('35m');
+    expect(formatTimeLeft('2026-10-16T02:00:00Z', now)).toBe('14h');
+    expect(formatTimeLeft('2026-10-16T18:00:00Z', now)).toBe('1d 6h');
+    expect(formatTimeLeft('2026-10-20T12:00:00Z', now)).toBe('5d');
+    expect(formatTimeLeft('2026-10-15T11:59:00Z', now)).toBe('');
+
+    expect(formatTimeLeftLong('2026-10-15T12:35:00Z', now)).toBe('35 min');
+    expect(formatTimeLeftLong('2026-10-16T02:00:00Z', now)).toBe('14 hours');
+    expect(formatTimeLeftLong('2026-10-16T12:00:00Z', now)).toBe('1 day');
+    expect(formatTimeLeftLong('2026-10-20T12:00:00Z', now)).toBe('5 days');
+    expect(formatTimeLeftLong('2026-10-15T11:59:00Z', now)).toBe('');
   });
 });

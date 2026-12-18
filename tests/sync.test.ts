@@ -1,5 +1,6 @@
 import { priceItemFromCsfloat, syncFromCsfloat } from '../src/app/sync';
 import type { CsfloatTrade } from '../src/domain/csfloatTrades';
+import { clearInventoryCache } from '../src/io/csfloatSync';
 import { loadPrices, loadSettings, loadTrades, placeTrades, savePrices, saveSettings } from '../src/io/journalStore';
 import { itemPriceKey } from '../src/domain/prices';
 import { normalizeItem } from '../src/domain/csfloatTrades';
@@ -18,7 +19,8 @@ vi.mock('idb', () => {
       put: async (name: string, value: unknown, key: string) => store(name).set(key, value),
       transaction: (name: string) => ({
         store: {
-          put: async (value: { id?: string; name?: string }) => store(name).set((value.id ?? value.name)!, value),
+          put: async (value: { id?: string; name?: string; tradeId?: string }) =>
+            store(name).set((value.id ?? value.name ?? value.tradeId)!, value),
           getAll: async () => [...store(name).values()],
           delete: async (id: string) => store(name).delete(id),
           clear: async () => store(name).clear(),
@@ -52,6 +54,7 @@ function sync(trades: CsfloatTrade[], owner = seller) {
 
 beforeEach(() => {
   stores.clear();
+  clearInventoryCache();
   vi.stubGlobal('chrome', {
     tabs: { query: async () => [{ id: 1 }] },
     scripting: {
@@ -241,4 +244,134 @@ it('does not refresh a fresh Holds listing just because no buy-order quote exist
   expect(quote.instantSell).toBeUndefined();
   expect((await loadSettings()).pricesPausedUntil).toBeUndefined();
   expect(fetchPrice).toHaveBeenCalledTimes(3);
+});
+
+it('stops trade pagination after page 0 once it overlaps known verified trades and has no unseen pending trades', async () => {
+  const page0: CsfloatTrade[] = Array.from({ length: 100 }, (_, i) => ({
+    ...sample,
+    id: `t-${i}`,
+    created_at: new Date(Date.UTC(2026, 5, 1) - i * 3600_000).toISOString(),
+  }));
+  const page1: CsfloatTrade[] = Array.from({ length: 100 }, (_, i) => ({
+    ...sample,
+    id: `t-${100 + i}`,
+    created_at: new Date(Date.UTC(2026, 5, 1) - (100 + i) * 3600_000).toISOString(),
+  }));
+  const page2: CsfloatTrade[] = Array.from({ length: 50 }, (_, i) => ({
+    ...sample,
+    id: `t-${200 + i}`,
+    created_at: new Date(Date.UTC(2026, 5, 1) - (200 + i) * 3600_000).toISOString(),
+  }));
+  const pages = [page0, page1, page2];
+  const tradeRequests: number[] = [];
+
+  const mockFetch = vi.fn(async (path: string) => {
+    if (path === '/api/v1/me') return Response.json({ user: { steam_id: seller } });
+    if (path.startsWith('/api/v1/me/trades?')) {
+      const page = Number(new URL(path, 'https://csfloat.com').searchParams.get('page'));
+      tradeRequests.push(page);
+      return Response.json({ trades: pages[page] ?? [], count: 250 });
+    }
+    if (path.startsWith(`/api/v1/users/${seller}/stall?`)) return Response.json([]);
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  vi.stubGlobal('fetch', mockFetch);
+
+  // First sync fetches all 3 pages (250 trades).
+  const first = await syncFromCsfloat({ openTabIfNeeded: false });
+  expect(first).toEqual({ status: 'synced', added: 250, total: 250 });
+  expect(tradeRequests).toEqual([0, 1, 2]);
+
+  // Next sync with 1 new trade on page 0 stops after page 0 (1 request instead of 3).
+  tradeRequests.length = 0;
+  pages[0] = [{ ...sample, id: 't-new', created_at: '2026-06-02T00:00:00Z' }, ...page0.slice(0, 99)];
+  const second = await syncFromCsfloat({ openTabIfNeeded: false });
+  expect(second).toEqual({ status: 'synced', added: 1, total: 251 });
+  expect(tradeRequests).toEqual([0]);
+});
+
+it('keeps paginating past verified trades until every stored pending trade is refreshed', async () => {
+  const page0: CsfloatTrade[] = Array.from({ length: 100 }, (_, i) => ({ ...sample, id: `v-${i}` }));
+  const page1: CsfloatTrade[] = [{ ...sample, id: 'old-pending', state: 'pending' }];
+  const pages = [page0, page1];
+  const tradeRequests: number[] = [];
+
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/api/v1/me') return Response.json({ user: { steam_id: seller } });
+    if (path.startsWith('/api/v1/me/trades?')) {
+      const page = Number(new URL(path, 'https://csfloat.com').searchParams.get('page'));
+      tradeRequests.push(page);
+      return Response.json({ trades: pages[page] ?? [], count: 101 });
+    }
+    if (path.startsWith(`/api/v1/users/${seller}/stall?`)) return Response.json([]);
+    throw new Error(`Unexpected request: ${path}`);
+  }));
+
+  await syncFromCsfloat({ openTabIfNeeded: false });
+  expect(tradeRequests).toEqual([0, 1]);
+
+  // Even though page 0 is all known verified trades, page 1 is still fetched to settle old-pending.
+  tradeRequests.length = 0;
+  pages[1] = [{ ...sample, id: 'old-pending', state: 'verified' }];
+  await syncFromCsfloat({ openTabIfNeeded: false });
+  expect(tradeRequests).toEqual([0, 1]);
+  expect((await loadTrades()).find((t) => t.id === 'old-pending')?.state).toBe('verified');
+
+  // Now that old-pending is verified, the next sync stops at page 0.
+  tradeRequests.length = 0;
+  await syncFromCsfloat({ openTabIfNeeded: false });
+  expect(tradeRequests).toEqual([0]);
+});
+
+it('pricesOnly refreshes held prices without calling /me, /me/trades, or /stall, and uses limit=1 for float-less items', async () => {
+  const stickerBuy: CsfloatTrade = { ...sample, id: 's1', buyer_id: seller, seller_id: buyer };
+  const skinBuy: CsfloatTrade = {
+    ...sample,
+    id: 'k1',
+    buyer_id: seller,
+    seller_id: buyer,
+    contract: { price: 1000, item: { market_hash_name: 'AK-47 | Redline (Field-Tested)', type: 'skin', float_value: 0.25 } },
+  };
+  await sync([stickerBuy, skinBuy]);
+  await placeTrades(['s1', 'k1'], 'holds');
+
+  const requestedLimits = new Map<string, string | null>();
+  const mockFetch = vi.fn(async (path: string) => {
+    if (path.startsWith('/api/v1/listings?')) {
+      const url = new URL(path, 'https://csfloat.com');
+      requestedLimits.set(url.searchParams.get('market_hash_name')!, url.searchParams.get('limit'));
+      return Response.json([{ price: 250 }]);
+    }
+    throw new Error(`Should not have called: ${path}`);
+  });
+  vi.stubGlobal('fetch', mockFetch);
+
+  const outcome = await syncFromCsfloat({ openTabIfNeeded: false, forcePrices: true, pricesOnly: true });
+  expect(outcome).toEqual({ status: 'synced', added: 0, total: 2 });
+  expect(mockFetch).toHaveBeenCalledTimes(2);
+  expect(requestedLimits.get('Sticker | Lil Ava')).toBe('1');
+  expect(requestedLimits.get('AK-47 | Redline (Field-Tested)')).toBe('50');
+});
+
+it('reuses cached /me/inventory across consecutive single-row price clicks', async () => {
+  const skinA = normalizeItem({ market_hash_name: 'M4A1-S | Printstream (Field-Tested)', type: 'skin', asset_id: 'a1', float_value: 0.21, paint_seed: 10, paint_index: 984 });
+  const skinB = normalizeItem({ market_hash_name: 'USP-S | Printstream (Minimal Wear)', type: 'skin', asset_id: 'b2', float_value: 0.09, paint_seed: 20, paint_index: 1142 });
+  let inventoryFetches = 0;
+
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path.startsWith('/api/v1/listings?')) return Response.json([{ price: 5000 }]);
+    if (path === '/api/v1/me/inventory') {
+      inventoryFetches++;
+      return Response.json([
+        { market_hash_name: skinA.marketHashName, asset_id: 'a1', float_value: 0.21, paint_seed: 10, paint_index: 984, serialized_inspect: 'inspA', gs_sig: 'sigA' },
+        { market_hash_name: skinB.marketHashName, asset_id: 'b2', float_value: 0.09, paint_seed: 20, paint_index: 1142, serialized_inspect: 'inspB', gs_sig: 'sigB' },
+      ]);
+    }
+    if (path.startsWith('/api/v1/buy-orders/item?')) return Response.json([{ price: 4800, qty: 1 }]);
+    throw new Error(`Unexpected request: ${path}`);
+  }));
+
+  await priceItemFromCsfloat(skinA);
+  await priceItemFromCsfloat(skinB);
+  expect(inventoryFetches).toBe(1);
 });
