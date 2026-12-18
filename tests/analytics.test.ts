@@ -1,4 +1,4 @@
-import { analyze, monthsBetween } from '../src/domain/analytics';
+import { analyze, monthsBetween, wearFloatRank } from '../src/domain/analytics';
 import { buildFlip, type Flip } from '../src/domain/profit';
 import { skin, sticker, trade } from './builders';
 
@@ -65,5 +65,50 @@ describe('analyze', () => {
 describe('monthsBetween', () => {
   it('crosses year ends', () => {
     expect(monthsBetween('2025-11-20', '2026-01-02')).toEqual(['2025-11', '2025-12', '2026-01']);
+  });
+});
+
+describe('buy-edge analytics', () => {
+  it('computes wear-normalized float rank within the skin wear cap', () => {
+    // Factory New runs 0.00 to 0.07; 0.007 is 10% into FN.
+    expect(wearFloatRank(skin({ wearName: 'Factory New', floatValue: 0.007 }))).toBeCloseTo(0.1);
+    // AK-47 | Asiimov (def 7, paint 801) caps at 0.05..0.70, so FT (0.15..0.38) uses full FT span.
+    expect(wearFloatRank(skin({ defIndex: 7, paintIndex: 801, wearName: 'Field-Tested', floatValue: 0.265 }))).toBeCloseTo(0.5);
+    expect(wearFloatRank(sticker())).toBeUndefined();
+  });
+
+  it('builds sweetSpot matrix, type speed, scatters, and repeat items', () => {
+    const fnSkin = skin({ itemName: 'MP9 | Rose Iron', marketHashName: 'MP9 | Rose Iron (Factory New)', wearName: 'Factory New', floatValue: 0.014, defIndex: 34 });
+    const f1 = flip('2026-09-01T00:00:00Z', '2026-09-10T00:00:00Z', 1000, 1200, fnSkin);
+    const f2 = flip('2026-09-12T00:00:00Z', '2026-09-22T00:00:00Z', 1000, 1300, fnSkin);
+    const f3 = flip('2026-10-01T00:00:00Z', '2026-10-08T00:00:00Z', 300, 270, sticker());
+
+    const data = analyze([f1, f2, f3], [], '90d', NOW);
+
+    const fnRow = data.sweetSpot.find((row) => row.wear === 'FN')!;
+    const tier5to15 = fnRow.cells.find((cell) => cell.tier === '$5–15')!;
+    expect(tier5to15.count).toBe(2);
+    expect(tier5to15.roi).toBeCloseTo(25);
+    expect(tier5to15.sellIds).toEqual([f1.sell.id, f2.sell.id]);
+
+    expect(data.holdScatter).toHaveLength(3);
+    expect(data.floatScatter).toHaveLength(2);
+    expect(data.floatScatter[0].rank).toBeCloseTo(0.2);
+
+    expect(data.byTypeSpeed[0]).toMatchObject({ kind: 'smg', count: 2, medianDays: 9.5 });
+    expect(data.byTypeSpeed[0].roi).toBeCloseTo(25);
+
+    expect(data.repeatItems).toHaveLength(1);
+    expect(data.repeatItems[0]).toMatchObject({ name: 'MP9 | Rose Iron', count: 2, winRate: 1, net: 5 });
+    expect(data.repeatItems[0].roi).toBeCloseTo(25);
+
+    expect(data.dailyCalendar).toHaveLength(91);
+    const oct8 = data.dailyCalendar.find((d) => d.date === '2026-10-08')!;
+    expect(oct8).toMatchObject({ count: 1, sellIds: [f3.sell.id] });
+    expect(oct8.net).toBeCloseTo(-0.3);
+
+    expect(data.holdRoiBuckets.find((b) => b.label === '0–9d')).toMatchObject({ count: 2 });
+    expect(data.holdRoiBuckets.find((b) => b.label === '10–14d')).toMatchObject({ count: 1 });
+    expect(data.floatRoiBuckets.find((b) => b.label === 'Top 25%')).toMatchObject({ count: 2 });
   });
 });

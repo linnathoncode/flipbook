@@ -1,12 +1,16 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import type { Journal } from '../../app/actions';
-import { analyze, ANALYTICS_PERIODS, type Analytics, type AnalyticsPeriod } from '../../domain/analytics';
-import { HOLDS_ID, OTHER_ID } from '../../domain/folders';
-import { sectionRows, totalRows } from '../../domain/listFilters';
+import {
+  analyze, ANALYTICS_PERIODS, PRICE_TIERS,
+  type Analytics, type AnalyticsPeriod, type CalendarDay, type RepeatItemGroup, type RoiBucket, type SweetSpotRow, type TypeSpeedRow,
+} from '../../domain/analytics';
+import { HOLDS_ID } from '../../domain/folders';
+import { KIND_PLURAL } from '../../domain/itemKinds';
 import { centsToDollars, heldDays, type Flip } from '../../domain/profit';
-import { formatDate, formatMoney, formatMonth, formatPercent, formatSignedMoney, plural } from '../format';
+import { formatDate, formatDays, formatMoney, formatMonth, formatPercent, formatSignedMoney, plural } from '../format';
+import { rarityColor } from '../rarity';
 import { usePreference } from '../usePreference';
-import { CumulativeChart, KindBars, MonthChart, NetBars } from './charts';
+import { SteamImage } from './SheetCells';
 import { itemTitle, Kpi, signClass } from './shared';
 import { TitleBar, type SyncProps } from './TitleBar';
 
@@ -53,7 +57,8 @@ export function AnalyticsScreen({ journal, sync, onOpenTrades, returnTo }: Props
     position: { scrollTop: page.current?.scrollTop ?? 0, controlId },
     inspectSellId,
   });
-  const openFlip = (flip: Flip, controlId: string) => openGroup(itemTitle(flip.sell.item, flip.sell.source).name, [flip.sell.id], controlId, flip.sell.id);
+  const openFlip = (flip: Flip, controlId: string) =>
+    openGroup(itemTitle(flip.sell.item, flip.sell.source).name, [flip.sell.id], controlId, flip.sell.id);
 
   return (
     <>
@@ -67,154 +72,387 @@ export function AnalyticsScreen({ journal, sync, onOpenTrades, returnTo }: Props
         </TitleBar>
         <div className="kpis analytics-kpis">
           <Kpi label="Net profit" value={closed ? formatSignedMoney(data.net) : '\u2014'} sign={closed ? data.net : undefined} />
-          <Kpi label="Weighted return" value={data.weightedReturn === undefined ? '\u2014' : formatPercent(data.weightedReturn)} sign={data.weightedReturn} sub="On closed buy cost" />
-          <Kpi label="Closed trades" value={closed} />
+          <Kpi label="Weighted return" value={data.weightedReturn === undefined ? '\u2014' : formatPercent(data.weightedReturn)} sign={data.weightedReturn} />
           <Kpi label="Win rate" value={data.winRate === undefined ? '\u2014' : `${Math.round(data.winRate * 100)}%`} />
-          <Kpi label="Median hold" value={data.medianHeldDays === undefined ? '\u2014' : plural(data.medianHeldDays, 'day')} />
+          <Kpi label="Return / day" value={data.returnPerDay === undefined ? '\u2014' : `${formatPercent(data.returnPerDay)}/d`} sign={data.returnPerDay} />
+          <Kpi label="Median hold" value={data.medianHeldDays === undefined ? '\u2014' : formatDays(Math.round(data.medianHeldDays))} />
         </div>
       </header>
       <div className="page analytics-page" ref={page}>
+        <CapitalBar journal={journal} now={now} />
         {closed === 0 ? (
-          <section className="card">
+          <section className="viz-card">
             <h2 ref={heading} tabIndex={-1}>No dated sales in this period</h2>
-            <p className="note flush">Pick a longer period. Period results use recorded sale dates.</p>
+            <p className="note flush">Pick a longer period.</p>
           </section>
         ) : (
-          <div className="analytics-grid">
-            <section className="card">
-              <h2 ref={heading} tabIndex={-1}>Net profit over time</h2>
-              <p className="note">Dated sales on the Flips sheet, after fees.</p>
-              <CumulativeChart data={data} />
-            </section>
-            <OutcomeSummary data={data} />
-            <section className="card">
-              <h2>By month</h2>
-              <p className="note">Select a month to view its trades.</p>
-              <MonthChart data={data} onOpen={({ month, sellIds }, id) => openGroup(`${formatMonth(month)} ${month.slice(0, 4)}`, sellIds, id)} />
-            </section>
-            <section className="card">
-              <h2>By item type</h2>
-              <p className="note">Select an item type to view its trades.</p>
-              <KindBars data={data} onOpen={openGroup} />
-            </section>
-            <section className="card">
-              <h2>Best flips</h2>
-              <FlipList group="best" flips={data.best} empty="No profitable flips in this period." onOpen={openFlip} />
-            </section>
-            <section className="card">
-              <h2>Biggest flops</h2>
-              <FlipList group="worst" flips={data.worst} empty="No flops in this period." onOpen={openFlip} />
-            </section>
-            <section className="card span2">
-              <h2>By holding time</h2>
-              <p className="note">Select a holding period to view its trades.</p>
-              <NetBars group="hold" rows={data.byHold} onOpen={(label, sellIds, id) => openGroup(`Held ${label}`, sellIds, id)} />
-            </section>
+          <div className="viz-layout">
+            <div className="viz-row viz-row-eq">
+              <SweetSpotCard headingRef={heading} rows={data.sweetSpot} onOpen={openGroup} />
+              <TypeSpeedCard rows={data.byTypeSpeed} onOpen={openGroup} />
+            </div>
+            <div className="viz-row viz-row-eq">
+              <RoiColumnCard title="Hold Days → ROI" meta="weighted ROI · flips" group="hold" buckets={data.holdRoiBuckets} onOpen={openGroup} />
+              <RoiColumnCard title="Float Rank → ROI" meta="within wear cap" group="float" buckets={data.floatRoiBuckets} onOpen={openGroup} />
+            </div>
+            <div className="viz-row viz-row-wide">
+              <RepeatTilesCard data={data} onOpenGroup={openGroup} onOpenFlip={openFlip} />
+              <CalendarCard days={data.dailyCalendar} onOpen={openGroup} />
+            </div>
           </div>
         )}
-        <InventorySummary journal={journal} openCost={data.openCost} now={now} />
       </div>
     </>
   );
 }
 
-function OutcomeSummary({ data }: { data: Analytics }) {
-  const { profitable, flops, even, gains, losses } = data.outcomes;
-  const closed = data.closed.length;
+function CapitalBar({ journal, now }: { journal: Journal; now: Date }) {
+  const { book, folders } = journal.shelved;
+  const heldBuys = folders.get(HOLDS_ID)?.openBuys ?? [];
+  const sumCost = (trades: typeof heldBuys) => centsToDollars(trades.reduce((sum, t) => sum + t.priceCents, 0));
+
+  const listedBuys = book.openBuys.filter((buy) => journal.listed.has(buy.id));
+  const holdLockedBuys = book.openBuys.filter((buy) =>
+    !journal.listed.has(buy.id) && buy.tradeHoldUntil !== undefined && Date.parse(buy.tradeHoldUntil) > now.getTime(),
+  );
+  const idleBuys = book.openBuys.filter((buy) =>
+    !journal.listed.has(buy.id) && !(buy.tradeHoldUntil !== undefined && Date.parse(buy.tradeHoldUntil) > now.getTime()),
+  );
+
+  const segments = [
+    { key: 'holds', label: 'Holds', amount: sumCost(heldBuys), count: heldBuys.length, tone: 'ink' },
+    { key: 'listed', label: 'Listed', amount: sumCost(listedBuys), count: listedBuys.length, tone: 'pos' },
+    { key: 'locked', label: 'Trade hold', amount: sumCost(holdLockedBuys), count: holdLockedBuys.length, tone: 'signal' },
+    { key: 'idle', label: 'Idle', amount: sumCost(idleBuys), count: idleBuys.length, tone: 'muted' },
+  ].filter((segment) => segment.count > 0);
+
+  const total = segments.reduce((sum, segment) => sum + segment.amount, 0);
+  if (segments.length === 0) return null;
+
   return (
-    <section className="card">
-      <h2>Trade outcomes</h2>
-      <div className="outcome-split" aria-hidden="true">
-        {profitable > 0 && <i className="pos" style={{ flexGrow: profitable }} />}
-        {even > 0 && <i style={{ flexGrow: even }} />}
-        {flops > 0 && <i className="neg" style={{ flexGrow: flops }} />}
+    <section className="viz-card viz-capital" aria-label="Active capital">
+      <div className="viz-head">
+        <h2>Capital</h2>
+        <span className="viz-meta">{formatMoney(total)}</span>
       </div>
-      <dl className="analytics-values">
-        <Metric label={plural(profitable, 'profitable flip')} value={formatSignedMoney(gains)} sign={profitable ? gains : undefined} />
-        <Metric label={plural(flops, 'flop')} value={formatSignedMoney(losses)} sign={flops ? losses : undefined} />
-        {even > 0 && <Metric label="Break-even trades" value={String(even)} />}
-        <Metric label="Sale proceeds" value={formatMoney(data.proceeds)} />
-        <Metric label="Closed buy cost" value={formatMoney(data.closedCost)} />
-        <Metric label="Fees" value={formatMoney(data.fees)} />
-      </dl>
-      {profitable > 3 && data.topThreeGainShare !== undefined && (
-        <p className="note flush">The top 3 of {closed} closed trades account for {Math.round(data.topThreeGainShare * 100)}% of all gains.</p>
+      <div className="cap-bar" aria-hidden="true">
+        {segments.map((segment) => (
+          <div key={segment.key} className={`cap-seg ${segment.tone}`} style={{ flexGrow: Math.max(segment.amount, 0.01) }} />
+        ))}
+      </div>
+      <div className="cap-legend">
+        {segments.map((segment) => (
+          <span key={segment.key} className="cap-item">
+            <i className={`cap-dot ${segment.tone}`} aria-hidden="true" />
+            <span>{segment.label}</span>
+            <strong className="n">{formatMoney(segment.amount)}</strong>
+            <span className="m">· {segment.count}</span>
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SweetSpotCard({
+  headingRef,
+  rows,
+  onOpen,
+}: {
+  headingRef: React.RefObject<HTMLHeadingElement>;
+  rows: SweetSpotRow[];
+  onOpen: (label: string, sellIds: string[], controlId: string) => void;
+}) {
+  return (
+    <section className="viz-card">
+      <div className="viz-head">
+        <h2 ref={headingRef} tabIndex={-1}>Price × Wear</h2>
+        <span className="viz-meta">ROI · count</span>
+      </div>
+      <div className="sweet-matrix">
+        <span />
+        {PRICE_TIERS.map(({ label }) => <span key={label} className="sweet-hdr">{label}</span>)}
+        {rows.map((row) => (
+          <div className="sweet-row-group" key={row.wear}>
+            <span className="sweet-wear">{row.wear}</span>
+            {row.cells.map((cell) => {
+              const id = `analytics-sweet-${row.wear}-${cell.tier}`.replace(/[^a-zA-Z0-9_-]/g, '');
+              if (cell.count === 0 || cell.roi === undefined) {
+                return <span key={cell.tier} className="sweet-cell is-empty" aria-hidden="true">—</span>;
+              }
+              const tone = cell.roi < 0 ? 'r1' : cell.roi >= 18 ? 'g3' : cell.roi >= 10 ? 'g2' : 'g1';
+              const roiText = `${cell.roi >= 0 ? '+' : ''}${Math.round(cell.roi)}%`;
+              return (
+                <button
+                  key={cell.tier}
+                  id={id}
+                  type="button"
+                  className={`sweet-cell ${tone}`}
+                  title={`${row.wear} · ${cell.tier}: ${plural(cell.count, 'flip')}, ${formatPercent(cell.roi)} ROI, ${formatSignedMoney(cell.net)}`}
+                  onClick={() => onOpen(`${row.wear} · ${cell.tier}`, cell.sellIds, id)}
+                >
+                  <span>{roiText}</span>
+                  <small>{cell.count}</small>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RoiColumnCard({
+  title,
+  meta,
+  group,
+  buckets,
+  onOpen,
+}: {
+  title: string;
+  meta: string;
+  group: string;
+  buckets: RoiBucket[];
+  onOpen: (label: string, sellIds: string[], controlId: string) => void;
+}) {
+  const populated = buckets.filter((b) => b.count > 0 && b.roi !== undefined);
+  const maxAbs = Math.max(10, ...populated.map((b) => Math.abs(b.roi!)));
+  const hasNeg = populated.some((b) => b.roi! < 0);
+
+  return (
+    <section className="viz-card">
+      <div className="viz-head">
+        <h2>{title}</h2>
+        <span className="viz-meta">{meta}</span>
+      </div>
+      {populated.length === 0 ? (
+        <p className="note flush">No data in this period.</p>
+      ) : (
+        <div className="col-chart" data-has-neg={hasNeg || undefined}>
+          <div className="col-grid-bg" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </div>
+          <div className="col-bars">
+            {buckets.map((bucket) => {
+              const id = `analytics-${group}-${bucket.label}`.replace(/[^a-zA-Z0-9_-]/g, '');
+              const roi = bucket.roi;
+              const pct = roi === undefined ? 0 : Math.max(6, Math.min(100, (Math.abs(roi) / maxAbs) * 100));
+              const empty = bucket.count === 0 || roi === undefined;
+              const roiText = empty ? '—' : `${roi >= 0 ? '+' : ''}${Math.round(roi)}%`;
+              return (
+                <button
+                  key={bucket.label}
+                  id={id}
+                  type="button"
+                  className="col-item"
+                  disabled={empty}
+                  title={empty ? `${bucket.label}: no flips` : `${bucket.label}: ${plural(bucket.count, 'flip')}, ${formatPercent(roi)} ROI, ${formatSignedMoney(bucket.net)}`}
+                  onClick={() => !empty && onOpen(`${title.split(' ')[0]} ${bucket.label}`, bucket.sellIds, id)}
+                >
+                  <span className={`col-val n ${empty ? 'm' : signClass(roi)}`}>{roiText}</span>
+                  <span className="col-track">
+                    {!empty && (
+                      <span className={`col-bar ${roi < 0 ? 'neg' : 'pos'}`} style={{ height: `${pct}%` }} />
+                    )}
+                  </span>
+                  <span className="col-lbl">{bucket.label}</span>
+                  <span className="col-cnt">{empty ? '' : bucket.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
     </section>
   );
 }
 
-function InventorySummary({ journal, openCost, now }: { journal: Journal; openCost: number; now: Date }) {
-  const { book, folders } = journal.shelved;
-  const heldSection = folders.get(HOLDS_ID);
-  const holds = heldSection ? sectionRows(heldSection, journal.settings.feeRate, now, { prices: journal.prices }).filter((row) => row.status === 'open') : [];
-  const priced = holds.filter((row) => row.quote !== undefined).length;
-  const holdTotals = totalRows(holds);
-  const other = folders.get(OTHER_ID);
-  const otherSales = other?.sales ?? [];
-  const otherGross = otherSales.reduce((sum, { sell }) => sum + centsToDollars(sell.priceCents), 0);
-
+function TypeSpeedCard({
+  rows,
+  onOpen,
+}: {
+  rows: TypeSpeedRow[];
+  onOpen: (label: string, sellIds: string[], controlId: string) => void;
+}) {
+  const maxAbs = Math.max(10, ...rows.map((row) => Math.abs(row.roi)));
   return (
-    <section className="card">
-      <h2>Inventory and other sales</h2>
-      <p className="note">Current snapshot across your journal.</p>
-      <div className="analytics-inventory">
-        <div>
-          <h3>Open flips</h3>
-          <dl className="analytics-values">
-            <Metric label="Open buys" value={String(book.openBuys.length)} />
-            <Metric label="Open buy cost" value={formatMoney(openCost)} />
-          </dl>
-        </div>
-        <div>
-          <h3>Holds</h3>
-          <dl className="analytics-values">
-            <Metric label="Held items" value={String(holds.length)} />
-            <Metric label="Total buy cost" value={formatMoney(holdTotals.buy ?? 0)} />
-            {priced > 0 && priced < holds.length && <Metric label="Buy cost of priced items" value={formatMoney(holdTotals.pricedBuy)} />}
-            <Metric label="Market value" value={formatMoney(holdTotals.nowPrice) || '\u2014'} />
-            <Metric label="Profit if sold" value={holdTotals.nowNet === undefined ? '\u2014' : formatSignedMoney(holdTotals.nowNet)} sign={holdTotals.nowNet} />
-          </dl>
-          {holds.length > 0 && <p className="note flush">Estimates cover {priced} of {holds.length} held items with saved prices.</p>}
-        </div>
-        <div>
-          <h3>Other</h3>
-          <dl className="analytics-values">
-            <Metric label="Open buys" value={String(other?.openBuys.length ?? 0)} />
-            <Metric label="Paired sales" value={String(other?.flips.length ?? 0)} />
-            <Metric label="Unpaired sales" value={String(otherSales.length)} />
-            <Metric label="Gross unpaired sales" value={formatMoney(otherGross)} />
-          </dl>
-        </div>
+    <section className="viz-card">
+      <div className="viz-head">
+        <h2>Type ROI &amp; Speed</h2>
+        <span className="viz-meta">ROI · med hold</span>
+      </div>
+      <div className="speed-list">
+        {rows.map((row) => {
+          const id = `analytics-type-${row.kind}`;
+          const width = Math.max(6, Math.min(100, (Math.abs(row.roi) / maxAbs) * 100));
+          return (
+            <button
+              key={row.kind}
+              id={id}
+              type="button"
+              className="speed-row"
+              title={`${KIND_PLURAL[row.kind]}: ${plural(row.count, 'flip')}, ${formatSignedMoney(row.net)}`}
+              onClick={() => onOpen(KIND_PLURAL[row.kind], row.sellIds, id)}
+            >
+              <span className="speed-lbl">{KIND_PLURAL[row.kind]}</span>
+              <span className="speed-track" aria-hidden="true">
+                <span className={`speed-fill ${row.roi < 0 ? 'neg' : 'pos'}`} style={{ width: `${width}%` }} />
+              </span>
+              <span className={`n pl ${signClass(row.roi)}`}>{formatPercent(row.roi)}</span>
+              <span className="n m">{row.medianDays === undefined ? '—' : formatDays(Math.round(row.medianDays))}</span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function Metric({ label, value, sign }: { label: string; value: string; sign?: number }) {
-  return <div><dt>{label}</dt><dd className={`pl ${signClass(sign)}`}>{value}</dd></div>;
+
+
+function RepeatTilesCard({
+  data,
+  onOpenGroup,
+  onOpenFlip,
+}: {
+  data: Analytics;
+  onOpenGroup: (label: string, sellIds: string[], controlId: string) => void;
+  onOpenFlip: (flip: Flip, controlId: string) => void;
+}) {
+  const repeats = pickBalancedRepeats(data.repeatItems, 10);
+  if (repeats.length > 0) {
+    return (
+      <section className="viz-card">
+        <div className="viz-head">
+          <h2>Repeat Flips (2+×)</h2>
+          <span className="viz-meta">best → worst</span>
+        </div>
+        <div className="viz-tiles">
+          {repeats.map((group) => {
+            const id = `analytics-repeat-${group.name}`.replace(/[^a-zA-Z0-9_-]/g, '');
+            const color = rarityColor(group.item) ?? 'var(--rule)';
+            return (
+              <button
+                key={group.name}
+                id={id}
+                type="button"
+                className="viz-tile-btn"
+                title={`${group.name} · ${group.count}× · ${Math.round(group.winRate * 100)}% win · ${formatSignedMoney(group.net)}`}
+                onClick={() => onOpenGroup(group.name, group.sellIds, id)}
+              >
+                <span className="tile viz-tile-img" style={{ '--r': color } as CSSProperties}>
+                  <SteamImage iconUrl={group.item.iconUrl} width={128} height={96} fallback={group.name.slice(0, 4)} />
+                </span>
+                <span className={`n pl ${signClass(group.roi)}`}>{formatPercent(group.roi)}</span>
+                <span className="viz-tile-sub">{group.count}×{group.medianDays !== undefined ? ` · ${formatDays(Math.round(group.medianDays))}` : ''}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  const swings = [...data.best.slice(0, 6), ...data.worst.slice(0, 4)];
+  if (swings.length === 0) return null;
+  return (
+    <section className="viz-card">
+      <div className="viz-head">
+        <h2>Biggest Swings</h2>
+        <span className="viz-meta">best → worst</span>
+      </div>
+      <div className="viz-tiles">
+        {swings.map((flip) => {
+          const id = `analytics-swing-${flip.sell.id}`;
+          const title = itemTitle(flip.sell.item, flip.sell.source);
+          const color = rarityColor(flip.sell.item) ?? 'var(--rule)';
+          const days = heldDays(flip);
+          return (
+            <button
+              key={flip.sell.id}
+              id={id}
+              type="button"
+              className="viz-tile-btn"
+              title={`${title.name} · ${formatSignedMoney(flip.netProfit)} (${formatPercent(flip.profitPercent)})`}
+              onClick={() => onOpenFlip(flip, id)}
+            >
+              <span className="tile viz-tile-img" style={{ '--r': color } as CSSProperties}>
+                <SteamImage iconUrl={flip.sell.item.iconUrl} width={128} height={96} fallback={title.name.slice(0, 4)} />
+              </span>
+              <span className={`n pl ${signClass(flip.profitPercent)}`}>{formatPercent(flip.profitPercent)}</span>
+              <span className="viz-tile-sub">{days === undefined ? formatSignedMoney(flip.netProfit) : formatDays(days)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
-function FlipList({ group, flips, empty, onOpen }: {
-  group: 'best' | 'worst'; flips: Flip[]; empty: string; onOpen: (flip: Flip, controlId: string) => void;
+/** Keeps the top winners and worst losers visible when there are more than `limit` repeat skins. */
+function pickBalancedRepeats(items: RepeatItemGroup[], limit: number): RepeatItemGroup[] {
+  if (items.length <= limit) return items;
+  const tail = Math.min(3, Math.floor(limit / 3));
+  return [...items.slice(0, limit - tail), ...items.slice(-tail)];
+}
+
+function CalendarCard({
+  days,
+  onOpen,
+}: {
+  days: CalendarDay[];
+  onOpen: (label: string, sellIds: string[], controlId: string) => void;
 }) {
-  if (flips.length === 0) return <p className="note flush">{empty}</p>;
+  const active = days.filter((day) => day.count > 0);
+  const maxPos = Math.max(1, ...active.filter((d) => d.net > 0).map((d) => d.net));
+  const maxNeg = Math.max(1, ...active.filter((d) => d.net < 0).map((d) => Math.abs(d.net)));
+  // Unique months spanned by the 91-day window for the axis labels.
+  const months = [...new Set(days.map((d) => d.date.slice(0, 7)))];
+
+  const toneFor = (day: CalendarDay): string => {
+    if (day.count === 0) return '';
+    if (Math.round(day.net * 100) === 0) return 'even';
+    if (day.net > 0) {
+      const ratio = day.net / maxPos;
+      return ratio >= 0.65 ? 'g3' : ratio >= 0.25 ? 'g2' : 'g1';
+    }
+    const ratio = Math.abs(day.net) / maxNeg;
+    return ratio >= 0.5 ? 'r2' : 'r1';
+  };
+
   return (
-    <ol className="flist">
-      {flips.map((flip) => {
-        const title = itemTitle(flip.sell.item, flip.sell.source);
-        const held = heldDays(flip);
-        return (
-          <li key={flip.sell.id}>
-            <button id={`analytics-${group}-${flip.sell.id}`} className="analytics-row-link" onClick={(event) => onOpen(flip, event.currentTarget.id)}>
-              <span className="nm">{title.detail ? `${title.name} (${title.detail})` : title.name} <span aria-hidden="true">›</span></span>
-              <span className={`n pl ${signClass(flip.netProfit)}`}>{formatSignedMoney(flip.netProfit)}</span>
-              <span className="s">{held === undefined ? '' : `Held ${plural(held, 'day')}, `}sold {formatDate(flip.sell.at)}</span>
-              <span className="s n">{formatPercent(flip.profitPercent)}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ol>
+    <section className="viz-card">
+      <div className="viz-head">
+        <h2>90d Calendar</h2>
+        <span className="viz-meta">{active.length} active</span>
+      </div>
+      <div className="cal-grid">
+        {days.map((day) => {
+          const tone = toneFor(day);
+          const dateLabel = formatDate(`${day.date}T12:00:00Z`);
+          if (day.count === 0) {
+            return <span key={day.date} className="cal-cell" title={`${dateLabel} · No sales`} />;
+          }
+          const id = `analytics-cal-${day.date}`;
+          return (
+            <button
+              key={day.date}
+              id={id}
+              type="button"
+              className={`cal-cell active ${tone}`}
+              title={`${dateLabel} · ${plural(day.count, 'flip')} · ${formatSignedMoney(day.net)}`}
+              aria-label={`${dateLabel}, ${plural(day.count, 'flip')}, ${formatSignedMoney(day.net)}`}
+              onClick={() => onOpen(dateLabel, day.sellIds, id)}
+            />
+          );
+        })}
+      </div>
+      <div className="cal-axis">
+        {months.map((month) => <span key={month}>{formatMonth(month)}</span>)}
+      </div>
+    </section>
   );
 }

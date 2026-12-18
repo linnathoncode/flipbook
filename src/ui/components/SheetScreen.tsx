@@ -274,13 +274,7 @@ function emptyText(folder?: Folder): string {
 }
 
 function SheetNote({ folder }: { folder?: Folder }) {
-  if (!folder) return null;
-  if (folder.id === OTHER_ID) {
-    return <p className="note">Sales with no buy on record land here on their own. To file a sale under Flips, select its row and choose Move to.</p>;
-  }
-  if (folder.id === HOLDS_ID) {
-    return <p className="note">Items you bought to keep or use. They don't count toward your flip totals. Once one sells, move it straight to Flips from its row.</p>;
-  }
+  if (!folder || isDefaultFolder(folder.id)) return null;
   return <p className="note">Nothing in this folder counts toward your flip totals or the export.</p>;
 }
 
