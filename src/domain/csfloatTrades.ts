@@ -28,6 +28,8 @@ export interface CsfloatItem {
   wear_name?: string;
   type?: string;
   rarity_name?: string;
+  collection?: string;
+  collection_name?: string;
   def_index?: number;
   paint_index?: number;
   paint_seed?: number;
@@ -118,6 +120,7 @@ export function normalizeItem(raw: CsfloatItem): Item {
     wearName: raw.wear_name,
     type: raw.type ?? UNKNOWN_TYPE,
     rarityName: raw.rarity_name,
+    collection: raw.collection_name || raw.collection || undefined,
     isStarred: raw.market_hash_name.startsWith(STAR),
     defIndex: raw.def_index,
     paintIndex: raw.paint_index,

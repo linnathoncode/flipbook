@@ -1,5 +1,6 @@
 /** The side panel that shows one trade in full when the sheet is wide enough. */
 import type { ReactNode } from 'react';
+import { formatCollectionLabel } from '../../domain/analytics';
 import { effectivePeerQuote, tradeUpCutoff } from '../../domain/floatCurve';
 import { adjustedFloat } from '../../domain/floatRanges';
 import type { SheetRow } from '../../domain/listFilters';
@@ -87,6 +88,7 @@ export function TradeDetails({
     ) : null],
     ['Pattern seed', item.floatValue === undefined ? null : item.paintSeed],
     ['Fade', item.fadePercent === undefined ? null : `${item.fadePercent.toFixed(1)}%`],
+    ['Collection', item.collection ? formatCollectionLabel(item.collection).label : null],
     ['Stickers and charms', item.stickers?.length || item.charms?.length ? <Accessories item={item} /> : null],
     ['Bought', formatDate(row.boughtAt)],
     ['Sold', formatDate(row.soldAt)],

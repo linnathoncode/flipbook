@@ -8,6 +8,8 @@ import { DEFAULT_FEE_RATE } from '../domain/profit';
 export interface Settings {
   ownerSteamId?: string;
   ownerSteamIdVerified?: boolean;
+  /** Set once a full trade pass has run to backfill item collections onto older CSFloat trades. */
+  collectionsBackfilled?: boolean;
   feeRate: number;
   lastSyncAt?: string;
   /** Why the most recent sync failed; cleared by the next success. */

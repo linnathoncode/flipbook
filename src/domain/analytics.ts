@@ -83,6 +83,33 @@ export interface CalendarDay {
   sellIds: string[];
 }
 
+export interface CollectionRow {
+  key: string;
+  label: string;
+  count: number;
+  net: number;
+  roi: number;
+  medianDays?: number;
+  sellIds: string[];
+}
+
+export interface RarityRow {
+  rarity: string;
+  count: number;
+  net: number;
+  roi: number;
+  medianDays?: number;
+  sellIds: string[];
+}
+
+export interface SegmentRow {
+  label: string;
+  count: number;
+  net: number;
+  roi: number;
+  sellIds: string[];
+}
+
 export interface Analytics {
   /** Start of the charted span: the period's start, or the first sale for "all". */
   from: string;
@@ -127,6 +154,16 @@ export interface Analytics {
   floatRoiBuckets: RoiBucket[];
   /** Last 91 days (13 weeks) of daily P/L for the calendar heatmap. */
   dailyCalendar: CalendarDay[];
+  /** Best and worst performing collections (cases & map collections) by weighted ROI. */
+  collections: { best: CollectionRow[]; worst: CollectionRow[] };
+  /** CS2 rarities ranked by weighted ROI with median hold speed. */
+  byRarity: RarityRow[];
+  /** Weighted ROI split by item variant (Normal, StatTrak, Souvenir). */
+  byVariant: SegmentRow[];
+  /** Weighted ROI split by applied stickers vs plain items. */
+  byStickers: SegmentRow[];
+  /** Weighted ROI for Fade finishes and charm-equipped items. */
+  byExtras: SegmentRow[];
 }
 
 /** Flips whose sale date wasn't recorded (spreadsheet rows) can't be placed in time, so they're left out. */
@@ -188,6 +225,11 @@ export function analyze(flips: Flip[], openBuys: Trade[], period: AnalyticsPerio
     holdRoiBuckets: buildHoldRoiBuckets(closed),
     floatRoiBuckets: buildFloatRoiBuckets(closed),
     dailyCalendar: buildDailyCalendar(flips, now),
+    collections: groupByCollection(closed),
+    byRarity: groupByRarity(closed),
+    byVariant: groupByVariant(closed),
+    byStickers: groupByStickers(closed),
+    byExtras: groupByExtras(closed),
   };
 }
 
@@ -441,6 +483,144 @@ function buildFloatRoiBuckets(flips: Flip[]): RoiBucket[] {
     roi: cost > 0 ? (net / cost) * 100 : undefined,
     sellIds,
   }));
+}
+
+export function formatCollectionLabel(raw: string): { label: string } {
+  const cleaned = raw
+    .replace(/^The\s+/i, '')
+    .replace(/\s+Collection$/i, '')
+    .replace(/\s+(Weapon\s+)?Case$/i, '')
+    .trim();
+  if (/^set_/i.test(cleaned)) {
+    return { label: cleaned.replace(/^set_/i, '').replace(/_/g, ' ') };
+  }
+  return { label: cleaned || raw };
+}
+
+function groupByCollection(flips: Flip[]): { best: CollectionRow[]; worst: CollectionRow[] } {
+  const map = new Map<string, { label: string; count: number; net: number; cost: number; days: number[]; sellIds: string[] }>();
+  for (const flip of flips) {
+    const raw = flip.sell.item.collection ?? flip.buy.item.collection;
+    if (!raw) continue;
+    const entry = map.get(raw) ?? { ...formatCollectionLabel(raw), count: 0, net: 0, cost: 0, days: [], sellIds: [] };
+    entry.count += 1;
+    entry.net += flip.netProfit;
+    entry.cost += flip.buyPrice;
+    const d = heldDays(flip);
+    if (d !== undefined) entry.days.push(d);
+    entry.sellIds.push(flip.sell.id);
+    map.set(raw, entry);
+  }
+  const rows: CollectionRow[] = [...map.entries()].map(([key, entry]) => ({
+    key,
+    label: entry.label,
+    count: entry.count,
+    net: entry.net,
+    roi: entry.cost > 0 ? (entry.net / entry.cost) * 100 : 0,
+    medianDays: median(entry.days),
+    sellIds: entry.sellIds,
+  }));
+  const best = rows.filter((row) => row.roi >= 0).sort((a, b) => b.roi - a.roi).slice(0, 4);
+  const worst = rows.filter((row) => row.roi < 0).sort((a, b) => a.roi - b.roi).slice(0, 4);
+  return { best, worst };
+}
+
+function groupByRarity(flips: Flip[]): RarityRow[] {
+  const map = new Map<string, { count: number; net: number; cost: number; days: number[]; sellIds: string[] }>();
+  for (const flip of flips) {
+    const rarity = flip.sell.item.rarityName ?? flip.buy.item.rarityName;
+    if (!rarity) continue;
+    const entry = map.get(rarity) ?? { count: 0, net: 0, cost: 0, days: [], sellIds: [] };
+    entry.count += 1;
+    entry.net += flip.netProfit;
+    entry.cost += flip.buyPrice;
+    const d = heldDays(flip);
+    if (d !== undefined) entry.days.push(d);
+    entry.sellIds.push(flip.sell.id);
+    map.set(rarity, entry);
+  }
+  return [...map.entries()]
+    .map(([rarity, entry]) => ({
+      rarity,
+      count: entry.count,
+      net: entry.net,
+      roi: entry.cost > 0 ? (entry.net / entry.cost) * 100 : 0,
+      medianDays: median(entry.days),
+      sellIds: entry.sellIds,
+    }))
+    .sort((a, b) => b.roi - a.roi);
+}
+
+function buildSegmentRows(
+  flips: Flip[],
+  classify: (flip: Flip) => string | undefined,
+  order: readonly string[],
+): SegmentRow[] {
+  const map = new Map<string, { count: number; net: number; cost: number; sellIds: string[] }>();
+  for (const flip of flips) {
+    const label = classify(flip);
+    if (!label) continue;
+    const entry = map.get(label) ?? { count: 0, net: 0, cost: 0, sellIds: [] };
+    entry.count += 1;
+    entry.net += flip.netProfit;
+    entry.cost += flip.buyPrice;
+    entry.sellIds.push(flip.sell.id);
+    map.set(label, entry);
+  }
+  return order
+    .map((label) => {
+      const entry = map.get(label);
+      if (!entry) return undefined;
+      return {
+        label,
+        count: entry.count,
+        net: entry.net,
+        roi: entry.cost > 0 ? (entry.net / entry.cost) * 100 : 0,
+        sellIds: entry.sellIds,
+      };
+    })
+    .filter((row): row is SegmentRow => row !== undefined);
+}
+
+function groupByVariant(flips: Flip[]): SegmentRow[] {
+  return buildSegmentRows(
+    flips,
+    (flip) => {
+      const item = flip.sell.item;
+      if (item.isStatTrak) return 'StatTrak™';
+      if (item.isSouvenir) return 'Souvenir';
+      return 'Normal';
+    },
+    ['Normal', 'StatTrak™', 'Souvenir'],
+  );
+}
+
+function groupByStickers(flips: Flip[]): SegmentRow[] {
+  return buildSegmentRows(
+    flips,
+    (flip) => {
+      const has = (flip.sell.item.stickers?.length ?? 0) > 0 || (flip.buy.item.stickers?.length ?? 0) > 0;
+      return has ? 'With stickers' : 'Plain';
+    },
+    ['With stickers', 'Plain'],
+  );
+}
+
+function groupByExtras(flips: Flip[]): SegmentRow[] {
+  const rows: SegmentRow[] = [];
+  const fade = flips.filter((f) => f.sell.item.fadePercent !== undefined || f.buy.item.fadePercent !== undefined);
+  if (fade.length > 0) {
+    const net = sumNet(fade);
+    const cost = fade.reduce((s, f) => s + f.buyPrice, 0);
+    rows.push({ label: 'Fade %', count: fade.length, net, roi: cost > 0 ? (net / cost) * 100 : 0, sellIds: fade.map((f) => f.sell.id) });
+  }
+  const charm = flips.filter((f) => (f.sell.item.charms?.length ?? 0) > 0 || (f.buy.item.charms?.length ?? 0) > 0);
+  if (charm.length > 0) {
+    const net = sumNet(charm);
+    const cost = charm.reduce((s, f) => s + f.buyPrice, 0);
+    rows.push({ label: 'With charm', count: charm.length, net, roi: cost > 0 ? (net / cost) * 100 : 0, sellIds: charm.map((f) => f.sell.id) });
+  }
+  return rows;
 }
 
 const CALENDAR_DAYS = 91; // 13 full weeks

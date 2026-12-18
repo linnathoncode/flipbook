@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
 import type { Journal } from '../../app/actions';
 import {
   analyze, ANALYTICS_PERIODS,
-  type Analytics, type AnalyticsPeriod, type CalendarDay, type RepeatItemGroup, type RoiBucket, type SweetSpotRow, type TypeSpeedRow,
+  type Analytics, type AnalyticsPeriod, type CalendarDay, type CollectionRow, type RarityRow, type RepeatItemGroup, type RoiBucket, type SegmentRow, type SweetSpotRow, type TypeSpeedRow,
 } from '../../domain/analytics';
 import { HOLDS_ID } from '../../domain/folders';
 import { KIND_PLURAL } from '../../domain/itemKinds';
@@ -101,6 +101,11 @@ export function AnalyticsScreen({ journal, sync, onOpenTrades, onOpenCapital, re
                 <RoiColumnCell title="Hold Days → ROI" drillLabel="Hold days" meta="from 0%" group="hold" buckets={data.holdRoiBuckets} sharedHasNeg={columnsHaveNeg} onOpen={openGroup} />
                 <RoiColumnCell title="Float Rank → ROI" drillLabel="Float rank" meta="within wear cap" group="float" buckets={data.floatRoiBuckets} sharedHasNeg={columnsHaveNeg} onOpen={openGroup} />
               </div>
+              <div className="an-row">
+                <CollectionsCell collections={data.collections} onOpen={openGroup} />
+                <RaritySpeedCell rows={data.byRarity} onOpen={openGroup} />
+              </div>
+              <ExtrasStrip data={data} onOpen={openGroup} />
               <div className="an-row an-row-bottom">
                 <RepeatTilesCell data={data} onOpenGroup={openGroup} onOpenFlip={openFlip} />
                 <CalendarCell days={data.dailyCalendar} onOpen={(label, sellIds, id) => openGroup(label, sellIds, id, undefined, 'Last 90 days')} />
@@ -484,6 +489,198 @@ function pickBalancedRepeats(items: RepeatItemGroup[], limit: number): RepeatIte
 function shortSkinName(name: string): string {
   const split = name.lastIndexOf(' | ');
   return split >= 0 ? name.slice(split + 3) : name;
+}
+
+function CollectionsCell({
+  collections,
+  onOpen,
+}: {
+  collections: { best: CollectionRow[]; worst: CollectionRow[] };
+  onOpen: (label: string, sellIds: string[], controlId: string) => void;
+}) {
+  const { best, worst } = collections;
+  const hasAny = best.length > 0 || worst.length > 0;
+  const maxBest = Math.max(10, ...best.map((r) => Math.max(0, r.roi)));
+  const maxWorst = Math.max(10, ...worst.map((r) => Math.max(0, -r.roi)));
+
+  const renderList = (rows: CollectionRow[], side: 'best' | 'worst', max: number) => (
+    <div>
+      <div className={`an-sub-hd ${side === 'best' ? 'pos' : 'neg'}`}>{side === 'best' ? 'Best' : 'Worst'}</div>
+      {rows.length === 0 ? (
+        <p className="an-sub-empty">None</p>
+      ) : (
+        <div className="an-clist">
+          {rows.map((row, index) => {
+            const id = `analytics-col-${side}-${row.key}`.replace(/[^a-zA-Z0-9_-]/g, '');
+            const pct = Math.max(8, Math.min(100, (Math.abs(row.roi) / max) * 100));
+            return (
+              <button
+                key={row.key}
+                id={id}
+                type="button"
+                className="an-citem"
+                title={`${row.label}: ${plural(row.count, 'flip')}, ${formatPercent(row.roi)} ROI, ${formatSignedMoney(row.net)}`}
+                onClick={() => onOpen(row.label, row.sellIds, id)}
+              >
+                <span className="an-ctop">
+                  <span className="an-cname">{row.label}</span>
+                  <span className={`an-cval ${signClass(row.roi)}`}>{formatPercent(row.roi)}</span>
+                </span>
+                <span className={`an-cbar-bg${side === 'worst' ? ' r' : ''}`} aria-hidden="true">
+                  <span
+                    className={`an-cbar-f ${side === 'best' ? 'pos' : 'neg'}`}
+                    style={{ width: `${pct}%`, '--i': index } as CSSProperties}
+                  />
+                </span>
+                <span className="an-csub">
+                  {plural(row.count, 'flip')}{row.medianDays !== undefined ? ` · ${formatDays(Math.round(row.medianDays))} med` : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="an-cell">
+      <div className="an-head">
+        <h2>Collections</h2>
+        <span className="an-meta">ROI · flips · hold</span>
+      </div>
+      {!hasAny ? (
+        <p className="note flush">Sync once with CSFloat to load collection data.</p>
+      ) : (
+        <div className="an-col-split">
+          {renderList(best, 'best', maxBest)}
+          {renderList(worst, 'worst', maxWorst)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RaritySpeedCell({
+  rows,
+  onOpen,
+}: {
+  rows: RarityRow[];
+  onOpen: (label: string, sellIds: string[], controlId: string) => void;
+}) {
+  const maxPos = Math.max(10, ...rows.map((row) => Math.max(0, row.roi)));
+  const maxNeg = Math.max(0, ...rows.map((row) => Math.max(0, -row.roi)));
+  const hasNeg = maxNeg > 0;
+  const negShare = hasNeg ? Math.max(18, Math.min(42, (maxNeg / (maxNeg + maxPos)) * 100)) : 0;
+  const posShare = 100 - negShare;
+  const trackStyle = { '--neg-share': `${negShare}%`, '--pos-share': `${posShare}%` } as CSSProperties;
+
+  return (
+    <section className="an-cell">
+      <div className="an-head">
+        <h2>Rarity ROI &amp; Speed</h2>
+        <span className="an-meta">{hasNeg ? '0% centered' : 'ROI · hold'}</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="note flush">No rarity data in this period.</p>
+      ) : (
+        <div className="an-speed-list">
+          {rows.map((row, index) => {
+            const id = `analytics-rarity-${row.rarity}`.replace(/[^a-zA-Z0-9_-]/g, '');
+            const negPct = row.roi < 0 && maxNeg > 0 ? Math.max(8, Math.min(100, (-row.roi / maxNeg) * 100)) : 0;
+            const posPct = row.roi >= 0 ? Math.max(row.roi > 0 ? 5 : 0, Math.min(100, (row.roi / maxPos) * 100)) : 0;
+            const color = rarityColor({ rarityName: row.rarity } as Parameters<typeof rarityColor>[0]) ?? 'var(--muted)';
+            const lowSample = row.count <= 2;
+            return (
+              <button
+                key={row.rarity}
+                id={id}
+                type="button"
+                className={`an-speed-row an-rarity-row${lowSample ? ' is-low-n' : ''}`}
+                title={`${row.rarity}: ${plural(row.count, 'flip')}, ${formatPercent(row.roi)} ROI, ${formatSignedMoney(row.net)}`}
+                onClick={() => onOpen(row.rarity, row.sellIds, id)}
+              >
+                <span className="an-rarity-lbl">
+                  <i className="an-rarity-dot" style={{ background: color }} aria-hidden="true" />
+                  <span>{row.rarity}</span>
+                </span>
+                <span className="an-speed-groove" data-has-neg={hasNeg || undefined} style={trackStyle} aria-hidden="true">
+                  {hasNeg && (
+                    <span className="an-sg-neg">
+                      {negPct > 0 && <span className="an-sg-fill-n" style={{ width: `${negPct}%`, '--i': index } as CSSProperties} />}
+                    </span>
+                  )}
+                  <span className="an-sg-pos">
+                    {posPct > 0 && <span className="an-sg-fill-p" style={{ width: `${posPct}%`, '--i': index } as CSSProperties} />}
+                  </span>
+                </span>
+                <span className={`n pl ${signClass(row.roi)}`}>{formatPercent(row.roi)}</span>
+                <span className="n m">{row.medianDays === undefined ? '—' : formatDays(Math.round(row.medianDays))}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ExtrasStrip({
+  data,
+  onOpen,
+}: {
+  data: Analytics;
+  onOpen: (label: string, sellIds: string[], controlId: string) => void;
+}) {
+  const groups: { title: string; rows: SegmentRow[]; prefix: string }[] = [
+    { title: 'Variant Edge', rows: data.byVariant, prefix: 'variant' },
+    { title: 'Applied Stickers', rows: data.byStickers, prefix: 'stickers' },
+    { title: 'Pattern / Charm', rows: data.byExtras, prefix: 'extras' },
+  ].filter((g) => g.rows.length > 0);
+  if (groups.length === 0) return null;
+
+  return (
+    <div className="an-ex-grid">
+      {groups.map((group) => {
+        const maxAbs = Math.max(10, ...group.rows.map((r) => Math.abs(r.roi)));
+        return (
+          <section className="an-ex-col" key={group.prefix}>
+            <div className="an-head">
+              <h2>{group.title}</h2>
+              <span className="an-meta">ROI · n</span>
+            </div>
+            <div className="an-ex-list">
+              {group.rows.map((row, index) => {
+                const id = `analytics-${group.prefix}-${row.label}`.replace(/[^a-zA-Z0-9_-]/g, '');
+                const pct = Math.max(8, Math.min(100, (Math.abs(row.roi) / maxAbs) * 100));
+                const isNeg = row.roi < 0;
+                return (
+                  <button
+                    key={row.label}
+                    id={id}
+                    type="button"
+                    className="an-ex-row"
+                    title={`${row.label}: ${plural(row.count, 'flip')}, ${formatPercent(row.roi)} ROI, ${formatSignedMoney(row.net)}`}
+                    onClick={() => onOpen(row.label, row.sellIds, id)}
+                  >
+                    <span className="an-ex-lbl">{row.label}</span>
+                    <span className="an-ex-groove" aria-hidden="true">
+                      <span
+                        className={`an-ex-fill ${isNeg ? 'neg' : 'pos'}`}
+                        style={{ width: `${pct}%`, '--i': index } as CSSProperties}
+                      />
+                    </span>
+                    <span className={`n ${signClass(row.roi)}`}>{formatPercent(row.roi)}</span>
+                    <span className="n m">{row.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
 }
 
 function CalendarCell({

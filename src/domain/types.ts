@@ -15,6 +15,8 @@ export interface Item {
   type: string;
   /** CS2 rarity tier as the game names it, e.g. "Classified". */
   rarityName?: string;
+  /** CS2 case or map collection name, if reported by CSFloat. */
+  collection?: string;
   /** ★ items: knives and gloves. */
   isStarred: boolean;
   defIndex?: number;

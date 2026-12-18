@@ -49,14 +49,17 @@ export async function syncFromCsfloat(
     const summary = await withCsfloatSession({ openTabIfNeeded }, async (session) => {
       const ownerSteamId = await session.steamId();
       const [settings, existing] = await Promise.all([loadSettings(), loadTrades()]);
-      const canStopEarly = settings.ownerSteamIdVerified && settings.ownerSteamId === ownerSteamId && existing.length > 0;
+      const canStopEarly = settings.ownerSteamIdVerified
+        && settings.ownerSteamId === ownerSteamId
+        && existing.length > 0
+        && settings.collectionsBackfilled === true;
       const tradeOptions = canStopEarly
         ? {
             knownVerifiedIds: existing.filter((t) => t.source === 'csfloat' && t.state === 'verified').map((t) => t.id),
             pendingIds: existing.filter((t) => t.source === 'csfloat' && t.state === 'pending').map((t) => t.id),
           }
         : undefined;
-      const stored = await storeCsfloatTrades(await session.trades(tradeOptions), ownerSteamId, settings, existing);
+      const stored = await storeCsfloatTrades(await session.trades(tradeOptions), ownerSteamId, settings, existing, !canStopEarly);
       await syncListings(session, ownerSteamId);
       // Prices are a nice-to-have; each one shows its age, so a missed refresh is visible.
       await refreshHeldPrices(session, forcePrices, onPricing).catch(() => undefined);
@@ -81,6 +84,7 @@ async function storeCsfloatTrades(
   ownerSteamId: string,
   settings: Awaited<ReturnType<typeof loadSettings>>,
   existing: Awaited<ReturnType<typeof loadTrades>>,
+  fullPass: boolean,
 ): Promise<ImportSummary> {
   const trades = normalizeCsfloatTrades(raw, ownerSteamId);
   const removedIds = raw
@@ -95,8 +99,8 @@ async function storeCsfloatTrades(
     }
   }
   await saveTrades(trades, removedIds);
-  if (!settings.ownerSteamIdVerified) {
-    await updateSettings({ ownerSteamId, ownerSteamIdVerified: true });
+  if (!settings.ownerSteamIdVerified || (fullPass && !settings.collectionsBackfilled)) {
+    await updateSettings({ ownerSteamId, ownerSteamIdVerified: true, collectionsBackfilled: true });
   }
   const existingIds = new Set(existing.map((trade) => trade.id));
   const added = trades.filter((trade) => !existingIds.has(trade.id)).length;
