@@ -5,7 +5,7 @@ import { errorText } from '../app/sync';
 import { HOLDS_ID, OTHER_ID, sectionSize, type Folder, type Section } from '../domain/folders';
 import { itemKind, KIND_PLURAL } from '../domain/itemKinds';
 import { EMPTY_FILTER, filterRows, sectionRows, SORT_KEYS, sortRows, type ListFilter, type SheetRow, type Sort } from '../domain/listFilters';
-import { AnalyticsScreen, type AnalyticsDrilldown, type AnalyticsPosition } from './components/AnalyticsScreen';
+import { AnalyticsScreen, type AnalyticsDrilldown, type AnalyticsPosition, type CapitalTarget } from './components/AnalyticsScreen';
 import { MoveMenu, type MenuTarget } from './components/MoveMenu';
 import { ReviewScreen } from './components/ReviewScreen';
 import { SettingsPanel, type WideLayout } from './components/SettingsPanel';
@@ -113,6 +113,17 @@ export function App() {
     navigate({ kind: 'flips' });
     setDrilldown(next);
     if (next.inspectSellId) setExpandedKey(`flip:${next.inspectSellId}`);
+  };
+
+  const openAnalyticsCapital = (target: CapitalTarget) => {
+    if (target === 'holds') {
+      navigate({ kind: 'folder', folderId: HOLDS_ID });
+      return;
+    }
+    navigate({ kind: 'flips' });
+    if (target === 'listed') setFilterState({ ...EMPTY_FILTER, result: 'listed' });
+    else if (target === 'tradeHold') setFilterState({ ...EMPTY_FILTER, result: 'tradeHold' });
+    else setFilterState({ ...EMPTY_FILTER, result: 'open' });
   };
 
   const view: SheetView = {
@@ -364,7 +375,13 @@ export function App() {
           />
         )}
         {current.kind === 'analytics' && (
-          <AnalyticsScreen journal={journal} sync={syncProps} onOpenTrades={openAnalyticsTrades} returnTo={analyticsPosition} />
+          <AnalyticsScreen
+            journal={journal}
+            sync={syncProps}
+            onOpenTrades={openAnalyticsTrades}
+            onOpenCapital={openAnalyticsCapital}
+            returnTo={analyticsPosition}
+          />
         )}
         {current.kind === 'settings' && (
           <SettingsPanel

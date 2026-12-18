@@ -85,15 +85,13 @@ describe('buy-edge analytics', () => {
 
     const data = analyze([f1, f2, f3], [], '90d', NOW);
 
+    expect(data.priceTiers).toEqual(['<$5', '$5–15']);
+
     const fnRow = data.sweetSpot.find((row) => row.wear === 'FN')!;
     const tier5to15 = fnRow.cells.find((cell) => cell.tier === '$5–15')!;
     expect(tier5to15.count).toBe(2);
     expect(tier5to15.roi).toBeCloseTo(25);
     expect(tier5to15.sellIds).toEqual([f1.sell.id, f2.sell.id]);
-
-    expect(data.holdScatter).toHaveLength(3);
-    expect(data.floatScatter).toHaveLength(2);
-    expect(data.floatScatter[0].rank).toBeCloseTo(0.2);
 
     expect(data.byTypeSpeed[0]).toMatchObject({ kind: 'smg', count: 2, medianDays: 9.5 });
     expect(data.byTypeSpeed[0].roi).toBeCloseTo(25);
@@ -110,5 +108,32 @@ describe('buy-edge analytics', () => {
     expect(data.holdRoiBuckets.find((b) => b.label === '0–9d')).toMatchObject({ count: 2 });
     expect(data.holdRoiBuckets.find((b) => b.label === '10–14d')).toMatchObject({ count: 1 });
     expect(data.floatRoiBuckets.find((b) => b.label === 'Top 25%')).toMatchObject({ count: 2 });
+  });
+
+  it('separates StatTrak from normal repeat items and falls back to buy float', () => {
+    const normal = skin({ itemName: 'AK-47 | Redline', marketHashName: 'AK-47 | Redline (Field-Tested)', wearName: 'Field-Tested', floatValue: 0.16, defIndex: 7 });
+    const stattrak = { ...normal, marketHashName: 'StatTrak™ AK-47 | Redline (Field-Tested)', isStatTrak: true };
+    const f1 = flip('2026-09-01T00:00:00Z', '2026-09-10T00:00:00Z', 1000, 1200, normal);
+    const f2 = flip('2026-09-02T00:00:00Z', '2026-09-12T00:00:00Z', 1000, 1300, normal);
+    const f3 = flip('2026-09-03T00:00:00Z', '2026-09-14T00:00:00Z', 2000, 2200, stattrak);
+    const missingSellFloat = buildFlip(
+      { sellId: 's-miss', buyId: 'b-miss', confidence: 'exact' },
+      { ...trade('buy', normal, '2026-09-05T00:00:00Z', 1000), id: 'b-miss' },
+      { ...trade('sell', { ...normal, floatValue: undefined }, '2026-09-15T00:00:00Z', 1100), id: 's-miss' },
+      0,
+    );
+
+    const data = analyze([f1, f2, f3, missingSellFloat], [], '90d', NOW);
+    expect(data.repeatItems.map((r) => r.name)).toEqual(['AK-47 | Redline']);
+    expect(data.repeatItems[0].count).toBe(3);
+    expect(data.floatRoiBuckets.reduce((sum, b) => sum + b.count, 0)).toBe(4);
+  });
+
+  it('uses cost-weighted hold days for returnPerDay', () => {
+    const fast = flip('2026-09-01T00:00:00Z', '2026-09-06T00:00:00Z', 1000, 1200); // $10, 5d, +$2
+    const slow = flip('2026-08-01T00:00:00Z', '2026-09-20T00:00:00Z', 3000, 3000); // $30, 50d, $0
+    const data = analyze([fast, slow], [], '90d', NOW);
+    // weightedReturn = 2 / 40 = 5%, costWeightedHold = (10*5 + 30*50)/40 = 38.75d -> 5 / 38.75
+    expect(data.returnPerDay).toBeCloseTo(5 / 38.75);
   });
 });

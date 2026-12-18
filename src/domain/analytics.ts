@@ -111,14 +111,12 @@ export interface Analytics {
   byKind: { kind: ItemKind; net: number; count: number; sellIds: string[] }[];
   best: Flip[];
   worst: Flip[];
-  /** Weighted ROI divided by median hold days. */
+  /** Weighted ROI divided by cost-weighted average hold days. */
   returnPerDay?: number;
+  /** Populated price tier column labels used by `sweetSpot`. */
+  priceTiers: string[];
   /** Buy price tier x wear grid showing where ROI is strongest. */
   sweetSpot: SweetSpotRow[];
-  /** Closed flips plotted by days held vs ROI %. */
-  holdScatter: { flip: Flip; days: number; roi: number }[];
-  /** Skins plotted by position within their wear cap (0 = cleanest, 1 = worst) vs ROI %. */
-  floatScatter: { flip: Flip; rank: number; roi: number }[];
   /** Item types ranked by weighted ROI with median hold speed. */
   byTypeSpeed: TypeSpeedRow[];
   /** Items flipped 2+ times, ranked by weighted ROI. */
@@ -151,6 +149,8 @@ export function analyze(flips: Flip[], openBuys: Trade[], period: AnalyticsPerio
 
   const weightedReturn = closedCost > 0 ? (running / closedCost) * 100 : undefined;
   const medianHeldDays = median(held);
+  const costWeightedHoldDays = computeCostWeightedHoldDays(closed);
+  const { tiers: priceTiers, rows: sweetSpot } = buildSweetSpot(closed);
 
   return {
     from,
@@ -180,16 +180,9 @@ export function analyze(flips: Flip[], openBuys: Trade[], period: AnalyticsPerio
     byKind: groupByKind(closed),
     best: profitable.slice(0, RANKED),
     worst: flops.reverse().slice(0, RANKED),
-    returnPerDay: weightedReturn !== undefined && medianHeldDays !== undefined ? weightedReturn / Math.max(1, medianHeldDays) : undefined,
-    sweetSpot: buildSweetSpot(closed),
-    holdScatter: closed.flatMap((flip) => {
-      const days = heldDays(flip);
-      return days === undefined ? [] : [{ flip, days, roi: flip.profitPercent }];
-    }),
-    floatScatter: closed.flatMap((flip) => {
-      const rank = wearFloatRank(flip.sell.item);
-      return rank === undefined ? [] : [{ flip, rank, roi: flip.profitPercent }];
-    }),
+    returnPerDay: weightedReturn !== undefined && costWeightedHoldDays !== undefined ? weightedReturn / Math.max(1, costWeightedHoldDays) : undefined,
+    priceTiers,
+    sweetSpot,
     byTypeSpeed: groupByTypeSpeed(closed),
     repeatItems: groupRepeatItems(closed),
     holdRoiBuckets: buildHoldRoiBuckets(closed),
@@ -256,7 +249,33 @@ function sweetSpotWear(item: Item): SweetSpotWear {
   return 'No wear';
 }
 
-function buildSweetSpot(flips: Flip[]): SweetSpotRow[] {
+function computeCostWeightedHoldDays(flips: Flip[]): number | undefined {
+  let weighted = 0;
+  let cost = 0;
+  for (const flip of flips) {
+    const days = heldDays(flip);
+    if (days === undefined || flip.buyPrice <= 0) continue;
+    weighted += flip.buyPrice * Math.max(1, days);
+    cost += flip.buyPrice;
+  }
+  return cost > 0 ? weighted / cost : undefined;
+}
+
+function flipItemWithFloat(flip: Flip): Item {
+  return flip.sell.item.floatValue !== undefined
+    ? flip.sell.item
+    : { ...flip.sell.item, floatValue: flip.buy.item.floatValue };
+}
+
+function repeatItemName(item: Item): string {
+  const base = item.itemName || item.marketHashName;
+  const prefix = item.isStatTrak && !base.startsWith('StatTrak') ? 'StatTrak™ '
+    : item.isSouvenir && !base.startsWith('Souvenir') ? 'Souvenir '
+    : '';
+  return prefix + base;
+}
+
+function buildSweetSpot(flips: Flip[]): { tiers: string[]; rows: SweetSpotRow[] } {
   const rows: SweetSpotRow[] = WEAR_ROWS.map((wear) => ({
     wear,
     cells: PRICE_TIERS.map(({ label }) => ({ tier: label, count: 0, net: 0, sellIds: [] })),
@@ -264,7 +283,7 @@ function buildSweetSpot(flips: Flip[]): SweetSpotRow[] {
   const costs = rows.map((row) => row.cells.map(() => 0));
 
   for (const flip of flips) {
-    const rowIdx = WEAR_ROWS.indexOf(sweetSpotWear(flip.sell.item));
+    const rowIdx = WEAR_ROWS.indexOf(sweetSpotWear(flipItemWithFloat(flip)));
     const colIdx = PRICE_TIERS.findIndex(({ max }) => flip.buyPrice < max);
     if (rowIdx < 0 || colIdx < 0) continue;
     const cell = rows[rowIdx].cells[colIdx];
@@ -274,7 +293,7 @@ function buildSweetSpot(flips: Flip[]): SweetSpotRow[] {
     costs[rowIdx][colIdx] += flip.buyPrice;
   }
 
-  return rows
+  const withRoi = rows
     .map((row, rowIdx) => ({
       wear: row.wear,
       cells: row.cells.map((cell, colIdx) => ({
@@ -283,6 +302,20 @@ function buildSweetSpot(flips: Flip[]): SweetSpotRow[] {
       })),
     }))
     .filter((row) => row.cells.some((cell) => cell.count > 0));
+
+  // Drop empty price-tier columns so unused high brackets don't dominate the matrix.
+  const activeCols = PRICE_TIERS
+    .map((_, colIdx) => colIdx)
+    .filter((colIdx) => withRoi.some((row) => row.cells[colIdx].count > 0));
+  const usedCols = activeCols.length > 0 ? activeCols : PRICE_TIERS.map((_, i) => i);
+
+  return {
+    tiers: usedCols.map((colIdx) => PRICE_TIERS[colIdx].label),
+    rows: withRoi.map((row) => ({
+      wear: row.wear,
+      cells: usedCols.map((colIdx) => row.cells[colIdx]),
+    })),
+  };
 }
 
 /** 0 = cleanest float inside this skin's wear tier, 1 = worst float inside this wear tier. */
@@ -301,7 +334,7 @@ export function wearFloatRank(item: Item): number | undefined {
 function groupByTypeSpeed(flips: Flip[]): TypeSpeedRow[] {
   const map = new Map<ItemKind, { count: number; net: number; cost: number; days: number[]; sellIds: string[] }>();
   for (const flip of flips) {
-    const kind = itemKind(flip.buy.item);
+    const kind = itemKind(flip.sell.item);
     const entry = map.get(kind) ?? { count: 0, net: 0, cost: 0, days: [], sellIds: [] };
     entry.count += 1;
     entry.net += flip.netProfit;
@@ -326,7 +359,7 @@ function groupByTypeSpeed(flips: Flip[]): TypeSpeedRow[] {
 function groupRepeatItems(flips: Flip[]): RepeatItemGroup[] {
   const map = new Map<string, { item: Item; count: number; wins: number; net: number; cost: number; days: number[]; sellIds: string[] }>();
   for (const flip of flips) {
-    const name = flip.sell.item.itemName || flip.sell.item.marketHashName;
+    const name = repeatItemName(flip.sell.item);
     const entry = map.get(name) ?? { item: flip.sell.item, count: 0, wins: 0, net: 0, cost: 0, days: [], sellIds: [] };
     entry.item = flip.sell.item;
     entry.count += 1;
@@ -392,7 +425,7 @@ const FLOAT_QUARTILES = [
 function buildFloatRoiBuckets(flips: Flip[]): RoiBucket[] {
   const buckets = FLOAT_QUARTILES.map(({ label }) => ({ label, count: 0, net: 0, cost: 0, sellIds: [] as string[] }));
   for (const flip of flips) {
-    const rank = wearFloatRank(flip.sell.item);
+    const rank = wearFloatRank(flipItemWithFloat(flip));
     if (rank === undefined) continue;
     const idx = FLOAT_QUARTILES.findIndex(({ max }) => rank <= max);
     if (idx < 0) continue;
