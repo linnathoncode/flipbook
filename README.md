@@ -43,7 +43,8 @@ the sale, the fee, net profit and profit %. Lights at the left edge of each row 
 
 Not every trade is a flip, so the sidebar has two more folders:
 
-- **Holds** is for things you're keeping for a while. Their profit stays out of the Flips totals.
+- **Holds** is for things you're keeping for a while. Their profit stays out of the Flips totals. Sold items show a
+  **Move to Flips** button on their row, and a bulk button next to **Refresh prices** moves all sold holds at once (with Undo).
 - **Other** is for anything that isn't a flip at all, like stickers you bought to apply or gifts.
   Sales with no buy on record go here on their own. You can turn that off in Settings.
 
@@ -55,29 +56,39 @@ you create them, and anything you move by hand stays where you put it. Settings 
 
 More things you can do:
 
-- **Open trade details** by clicking a row or its arrow. Adjusted float, pattern, stickers, sale date, and match details
-  appear below it. **Detailed** adds item images and a wear bar to the table.
+- **Open trade details** by clicking a row or its arrow. Adjusted float, trade-up cutoff, pattern seed, fade,
+  collection, stickers and charms, float curve, dates, trade hold, and match details appear below it (or in the side
+  inspector on wide screens). **Detailed** adds item images and a wear bar to the table.
 - **Select rows** by holding the first row, then clicking more rows. The checkboxes, Ctrl-click (Cmd on a Mac),
   Shift-click for a range, Ctrl+A for every row in view, and Escape to clear also work.
 - **Adj. float** is where the float sits inside that skin's own range: (float − min) / (max − min). Trade-ups use this now.
-- **Listed** shows in place of Open when an item is up for sale on CSFloat, with your asking price.
-  Hover it to see what you'd net if it sells there. Listings refresh with every sync.
-- **Listings** opens matching buy-now listings on CSFloat. On an unsold Flip, **Price item** shows the cheapest
-  listing in the row as an estimate, separate from your realized profit.
+- **Trade holds** show with a light diagonal hatch and a **Tradable in X days** / **Clears in X days** label based on
+  CSFloat's trade protection timestamps. You can filter straight to them under **Result → Trade hold**.
+- **Listed** (or **Auction**) shows in place of Open when an item is up for sale on CSFloat, with your asking price.
+  Click it to open that listing directly, or hover to see what you'd net if it sells there. Listings refresh with every sync.
+- **Market prices** sit in the column between Item and Float on open flips with **Lowest list**, **Insta sell**, and a
+  refresh button. Clicking an item's name opens matching listings on CSFloat.
 - **Worth now** on Holds prices each held item at its cheapest CSFloat listing, and **If sold now** is what that nets
-  after the fee. Prices are cached: 6 hours, or 1 hour for items over $100. **Refresh prices** skips anything priced in
-  the last 5 minutes, and if CSFloat rate-limits the lookups, flipbook waits 30 minutes before asking again.
+  after the fee. Prices are cached: 6 hours, or 1 hour for items over $100. **Refresh prices** only refreshes held
+  prices without re-syncing trades, skips anything priced in the last 5 minutes, and waits 30 minutes if CSFloat rate-limits.
   While prices come in, a small book turns one page per price and each row fills in as its price lands.
   The Holds table shows sortable **Now** and **If sold now** columns.
-- **Filters** narrows by item type and result (open, listed, flips, flops). Right-click a filter to hide that type or
-  result instead; it turns red. Click a column header or use **Sort by**, which also lists fields in the trade details.
-  Each sheet remembers its own sort.
+- **Filters** narrows by item type, result (open, listed, trade hold, flips, flops), category, wear, quality, and extras.
+  Switch between **Include** and **Exclude** (or right-click a chip to exclude it). Click a column header or use **Sort by**,
+  which also lists fields in the trade details. Each sheet remembers its own sort.
 - **Rows per page** sets the page size (25, 50, 100 or all).
 - **Needs review** lists sales that could have come from more than one buy. Pick the right one and it's paired for good.
-- **Analytics** charts your net profit over time, by month and by item type, with your best and worst flips.
-  You can look at the last 30 days, 90 days or everything.
+- **Analytics** lays out an edge-to-edge dashboard for the last 30 days, 90 days, or all time:
+  - **KPIs**: net profit, weighted ROI, win rate, cost-weighted return/day, and median hold.
+  - **Capital** (click any segment to jump straight to those items): Holds, Listed, Trade hold, and Idle.
+  - **90d Calendar**: daily profit/loss heatmap with total flip count (click any day to view those flips).
+  - **Price × Wear**, **Type ROI & Speed**, **Hold Days → ROI**, **Float Rank → ROI**, **Collections** (best & worst),
+    and **Rarity ROI & Speed**.
+  - **Variant Edge**, **Applied Stickers**, and **Pattern / Charm** breakdowns.
+  - **Repeat Flips (2+×)** across the full bottom width (or **Biggest Swings** when you don't have repeats).
 - **Export .xlsx** saves your Flips sheet as an Excel file with working formulas.
-- **Settings** changes the seller fee (2% by default).
+- **Settings** changes the seller fee (2% by default), manages folder rules, and switches wide layout between **Adaptive**
+  and **Centered**.
 - The sun/moon button switches between light and dark.
 
 ### What Match means in the trade details
@@ -108,7 +119,8 @@ Then click the reload arrow on flipbook in `chrome://extensions`. Your data is k
   Any error shows at the top of flipbook.
 - **A sale isn't paired:** it was probably bought outside CSFloat, or before your CSFloat history starts. It'll be in **Other**.
   If it was a real flip, move it back to Flips.
-- **No stickers or charms in the trade details:** they come in with the next sync.
+- **No stickers, charms, or collections on older trades:** flipbook syncs incrementally after the first run, and runs a
+  one-time backfill pass automatically when a new field like `collection` is added.
 - **The extension shows an error in `chrome://extensions`:** run `npm run build` again and reload it.
 
 ## Your data

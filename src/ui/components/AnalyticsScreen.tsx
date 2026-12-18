@@ -85,14 +85,23 @@ export function AnalyticsScreen({ journal, sync, onOpenTrades, onOpenCapital, re
       </header>
       <div className="page analytics-page" ref={page}>
         <div className="an-sheet">
-          <CapitalStrip journal={journal} now={now} onOpen={onOpenCapital} />
           {closed === 0 ? (
-            <section className="an-empty">
-              <h2 ref={heading} tabIndex={-1}>No dated sales in this period</h2>
-              <p className="note flush">Pick a longer period.</p>
-            </section>
+            <>
+              <CapitalStrip journal={journal} now={now} onOpen={onOpenCapital} />
+              <section className="an-empty">
+                <h2 ref={heading} tabIndex={-1}>No dated sales in this period</h2>
+                <p className="note flush">Pick a longer period.</p>
+              </section>
+            </>
           ) : (
             <div key={period} style={{ display: 'contents' }}>
+              <div className="an-top-band">
+                <div className="an-top-left">
+                  <CapitalStrip journal={journal} now={now} onOpen={onOpenCapital} />
+                  <ExtrasStrip data={data} onOpen={openGroup} />
+                </div>
+                <CalendarCell days={data.dailyCalendar} onOpen={(label, sellIds, id) => openGroup(label, sellIds, id, undefined, 'Last 90 days')} />
+              </div>
               <div className="an-row">
                 <SweetSpotCell headingRef={heading} tiers={data.priceTiers} rows={data.sweetSpot} onOpen={openGroup} />
                 <TypeSpeedCell rows={data.byTypeSpeed} onOpen={openGroup} />
@@ -105,10 +114,8 @@ export function AnalyticsScreen({ journal, sync, onOpenTrades, onOpenCapital, re
                 <CollectionsCell collections={data.collections} onOpen={openGroup} />
                 <RaritySpeedCell rows={data.byRarity} onOpen={openGroup} />
               </div>
-              <ExtrasStrip data={data} onOpen={openGroup} />
-              <div className="an-row an-row-bottom">
+              <div className="an-row-full">
                 <RepeatTilesCell data={data} onOpenGroup={openGroup} onOpenFlip={openFlip} />
-                <CalendarCell days={data.dailyCalendar} onOpen={(label, sellIds, id) => openGroup(label, sellIds, id, undefined, 'Last 90 days')} />
               </div>
             </div>
           )}
@@ -397,7 +404,7 @@ function RepeatTilesCell({
   onOpenGroup: (label: string, sellIds: string[], controlId: string) => void;
   onOpenFlip: (flip: Flip, controlId: string) => void;
 }) {
-  const repeats = pickBalancedRepeats(data.repeatItems, 8);
+  const repeats = pickBalancedRepeats(data.repeatItems, 10);
   if (repeats.length > 0) {
     return (
       <section className="an-cell">
@@ -691,6 +698,7 @@ function CalendarCell({
   onOpen: (label: string, sellIds: string[], controlId: string) => void;
 }) {
   const active = days.filter((day) => day.count > 0);
+  const flipCount = active.reduce((sum, day) => sum + day.count, 0);
   const maxPos = Math.max(1, ...active.filter((d) => d.net > 0).map((d) => d.net));
   const maxNeg = Math.max(1, ...active.filter((d) => d.net < 0).map((d) => Math.abs(d.net)));
 
@@ -720,7 +728,7 @@ function CalendarCell({
     <section className="an-cell">
       <div className="an-head">
         <h2>90d Calendar</h2>
-        <span className="an-meta">{active.length} active</span>
+        <span className="an-meta">{plural(flipCount, 'flip')}</span>
       </div>
       <div className="an-cal-wrap">
         <div className="an-cal-dow" aria-hidden="true">
@@ -759,16 +767,6 @@ function CalendarCell({
             </span>
           );
         })}
-      </div>
-      <div className="an-cal-foot" aria-hidden="true">
-        <span>Loss</span>
-        <i className="an-cal-sw r2" />
-        <i className="an-cal-sw r1" />
-        <i className="an-cal-sw" />
-        <i className="an-cal-sw g1" />
-        <i className="an-cal-sw g2" />
-        <i className="an-cal-sw g3" />
-        <span>Gain</span>
       </div>
     </section>
   );
