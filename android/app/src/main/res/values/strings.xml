@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">flipbook</string>
+    <string name="title_activity_main">flipbook</string>
+    <string name="package_name">com.linnathoncode.flipbook</string>
+    <string name="custom_url_scheme">com.linnathoncode.flipbook</string>
+</resources>

@@ -26,6 +26,8 @@ export function useOutcomeEntry(table: RefObject<HTMLTableElement>, rows: SheetR
   const initialRows = useRef(rows);
   const [intro, setIntro] = useState<IntroState>();
   useLayoutEffect(() => {
+    // Phones scroll the whole page, so every card would count as visible and animate; opening fast matters more.
+    if (document.documentElement.dataset.mobile !== undefined) return;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const element = table.current;
     const scrollport = element?.closest('.tablewrap');

@@ -1,0 +1,77 @@
+/**
+ * Stands in for app/messages in the mobile build. There is no background worker here,
+ * so the dashboard runs the same sync itself, one piece of market work at a time.
+ */
+import {
+  fetchFloatCurveFromCsfloat,
+  priceItemFromCsfloat,
+  syncFromCsfloat,
+  type FloatCurveOutcome,
+  type PricingProgress,
+  type SyncOptions,
+  type SyncOutcome,
+} from '../app/sync';
+import { updateSettings } from '../io/journalStore';
+import type { PriceQuote } from '../domain/prices';
+import type { Item } from '../domain/types';
+import { isSignedIn, showLogin } from './csfloatTab';
+import { clearSample } from './sample';
+
+const SIGNED_OUT = 'Not signed in to CSFloat.';
+
+const journalListeners = new Set<() => void>();
+const pricingListeners = new Set<(progress: PricingProgress) => void>();
+
+let marketWork: Promise<unknown> = Promise.resolve();
+let runningSync: Promise<SyncOutcome> | undefined;
+
+function queueMarketWork<T>(run: () => Promise<T>): Promise<T> {
+  const task = marketWork.then(run);
+  marketWork = task.catch(() => undefined);
+  return task;
+}
+
+async function signInIfNeeded(): Promise<void> {
+  if (await isSignedIn()) return;
+  await showLogin();
+  if (!(await isSignedIn())) {
+    await updateSettings({ lastSyncError: SIGNED_OUT });
+    throw new Error(SIGNED_OUT);
+  }
+}
+
+async function sync(options: SyncOptions): Promise<SyncOutcome> {
+  await signInIfNeeded();
+  await clearSample();
+  const outcome = await syncFromCsfloat(options, (progress) => pricingListeners.forEach((listener) => listener(progress)));
+  if (outcome.status === 'synced') journalListeners.forEach((listener) => listener());
+  return outcome;
+}
+
+export function requestSync(options: SyncOptions): Promise<SyncOutcome> {
+  runningSync ??= queueMarketWork(() => sync(options)).finally(() => {
+    runningSync = undefined;
+  });
+  return runningSync;
+}
+
+export function requestItemPrice(item: Item): Promise<PriceQuote> {
+  return queueMarketWork(() => priceItemFromCsfloat(item));
+}
+
+export function requestFloatCurve(
+  item: Item,
+  options: { openTabIfNeeded?: boolean; force?: boolean } = {},
+): Promise<FloatCurveOutcome> {
+  return queueMarketWork(() => fetchFloatCurveFromCsfloat(item, options));
+}
+
+export function onJournalUpdated(listener: () => void): () => void {
+  journalListeners.add(listener);
+  return () => journalListeners.delete(listener);
+}
+
+export function onPricing(listener: (progress: PricingProgress) => void): () => void {
+  pricingListeners.add(listener);
+  return () => pricingListeners.delete(listener);
+}

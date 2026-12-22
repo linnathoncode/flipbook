@@ -153,7 +153,7 @@ function CapitalStrip({ journal, now, onOpen }: { journal: Journal; now: Date; o
     <section className="an-capital" aria-label="Active capital">
       <div className="an-head">
         <h2>Capital</h2>
-        <span className="an-meta">{formatMoney(total)} · click to filter</span>
+        <span className="an-meta">{formatMoney(total)} · {document.documentElement.dataset.mobile === undefined ? 'click' : 'tap'} to filter</span>
       </div>
       <div className="an-cap-groove" aria-hidden="true">
         {segments.map((segment, index) => (

@@ -224,10 +224,10 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                   )}
                   <input type="checkbox" checked={selected} onChange={() => selection.click(entry, { add: true, range: false }, visible)} aria-label={`Select ${row.item.marketHashName}`} title="Select row" />
                 </td>
-                <td className="n m">{formatDate(row.boughtAt) || <span title="No buy on record">—</span>}</td>
-                {hasSales && <td className="n m">{formatDate(row.soldAt) ||
+                <td className="n m" data-col="bought">{formatDate(row.boughtAt) || <span title="No buy on record">—</span>}</td>
+                {hasSales && <td className="n m" data-col="sold">{formatDate(row.soldAt) ||
                   <span title={row.status === 'open' ? 'Not sold' : 'No sale date on record'}>—</span>}</td>}
-                <td>
+                <td data-col="item">
                   <div className="item-with-disclosure">
                     <button className="row-disclosure" ref={expanded ? detailsTrigger : undefined} title={expanded ? 'Close trade details' : 'Open trade details'}
                       aria-label={`Details for ${row.item.marketHashName}`} aria-expanded={expanded}
@@ -240,18 +240,18 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                   </div>
                 </td>
                 {showFlipMarket && (
-                  <td className="n market-col">
+                  <td className="n market-col" data-col="market">
                     {row.status === 'open' && flipPricing && <FlipMarketCell row={row} pricing={flipPricing} />}
                   </td>
                 )}
-                <td className="n m"><FloatCell item={row.item} detailed={detailed} /></td>
-                {showMarketPrices && <td className="n m">{formatDays(row.held)}</td>}
-                <td className="n">{formatMoney(row.buyPrice)}</td>
+                <td className="n m" data-col="float"><FloatCell item={row.item} detailed={detailed} /></td>
+                {showMarketPrices && <td className="n m" data-col="held">{formatDays(row.held)}</td>}
+                <td className="n" data-col="buy">{formatMoney(row.buyPrice)}</td>
                 {showMarketPrices && (
                   <>
-                    <td className="n">{row.status === 'open' && <MarketPrices item={row.item} quote={row.marketQuote}
+                    <td className="n" data-col="prices">{row.status === 'open' && <MarketPrices item={row.item} quote={row.marketQuote}
                       onCheck={flipPricing && (() => flipPricing.onPrice(row))} busy={flipPricing?.active === row.key} disabled={flipPricing?.blocked} />}</td>
-                    <td className="n pl">
+                    <td className="n pl" data-col="now">
                       {row.quote && (
                         <Estimate quote={row.quote} signed={row.quote.net}>
                           <RollingNumber value={row.quote.net} text={formatSignedMoney(row.quote.net)} zero="+$0.00" />
@@ -262,13 +262,13 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                 )}
                 {hasSales && (
                   <>
-                    <td className="n">{formatMoney(row.sellPrice)}</td>
-                    <td className="n m">{formatMoney(row.fee)}</td>
+                    <td className="n" data-col="sell">{formatMoney(row.sellPrice)}</td>
+                    <td className="n m" data-col="fee">{formatMoney(row.fee)}</td>
                   </>
                 )}
-                {showNet && <td className={`n pl ${signClass(row.net)}`}><NetCell row={row} onPickBuy={onPickBuy} /></td>}
+                {showNet && <td className={`n pl ${signClass(row.net)}`} data-col="net"><NetCell row={row} onPickBuy={onPickBuy} /></td>}
                 {hasSales && (
-                  <td className="n">
+                  <td className="n" data-col="percent">
                     {row.percent !== undefined && <ProfitPercent percent={row.percent} detailed={detailed} />}
                   </td>
                 )}

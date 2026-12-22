@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
+import { startTransition, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { deleteFolder, renameFolder } from '../../app/actions';
 import { HOLDS_ID, isDefaultFolder, OTHER_ID, type Folder } from '../../domain/folders';
 import { ITEM_KINDS, KIND_PLURAL } from '../../domain/itemKinds';
@@ -84,6 +84,9 @@ interface Props {
   onChange: () => void;
 }
 
+/** About a phone screenful; the rest of the page follows a moment later so a sheet opens at once. */
+const FIRST_CARDS = 8;
+
 const WIDE_INSPECTOR = '(min-width: 1760px)';
 
 export function SheetScreen({
@@ -117,6 +120,18 @@ export function SheetScreen({
     return () => query.removeEventListener('change', update);
   }, []);
   useSheetDivider(sheet);
+  const [firstCardsOnly, setFirstCardsOnly] = useState(() => document.documentElement.dataset.mobile !== undefined);
+  useEffect(() => {
+    if (!firstCardsOnly) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => startTransition(() => setFirstCardsOnly(false)));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [firstCardsOnly]);
   const pageCount = view.pageSize === 'all' ? 1 : Math.max(1, Math.ceil(shown.length / view.pageSize));
   const page = Math.min(view.page, pageCount - 1);
   const pageRows = view.pageSize === 'all' ? shown : shown.slice(page * view.pageSize, (page + 1) * view.pageSize);
@@ -147,6 +162,7 @@ export function SheetScreen({
   };
   const filterControls = <Filters closedOnly={Boolean(drilldown)} filter={view.filter} onChange={view.setFilter}
     excluding={excluding} setExcluding={setExcluding}
+    onDone={document.documentElement.dataset.mobile === undefined ? undefined : view.toggleFilters}
     onEscape={showInspector ? undefined : () => {
       (filtersTrigger.current ?? ledger.current)?.focus();
       view.toggleFilters();
@@ -181,7 +197,7 @@ export function SheetScreen({
       {!showInspector && view.filtersOpen && filterControls}
       <div className="tablewrap" ref={ledger} role="region" aria-label="Trade ledger" tabIndex={0}>
         <SheetTable
-          rows={pageRows}
+          rows={firstCardsOnly ? pageRows.slice(0, FIRST_CARDS) : pageRows}
           allRows={shown}
           hasSales={hasSales}
           expandedKey={expandedRow?.key}
@@ -524,9 +540,11 @@ function SelectionBar({ count, onMoveMenu, moveMenuOpen, onClear }: SelectionBar
 }
 
 /** Shows all filter groups consistently across every sheet. */
-function Filters({ closedOnly, filter, onChange, excluding, setExcluding, onEscape }: {
+function Filters({ closedOnly, filter, onChange, excluding, setExcluding, onEscape, onDone }: {
   closedOnly: boolean; filter: ListFilter; onChange: (filter: ListFilter) => void;
   excluding: boolean; setExcluding: (value: boolean) => void; onEscape?: () => void;
+  /** Set on phones, where filters cover the sheet and need their own way out. */
+  onDone?: () => void;
 }) {
   const mode = useRef<HTMLDivElement>(null);
   const results = RESULTS.filter(({ value }) =>
@@ -539,6 +557,7 @@ function Filters({ closedOnly, filter, onChange, excluding, setExcluding, onEsca
       onEscape();
     })}>
       <div className="filter-actions">
+        {onDone && <button type="button" className="btn pri filters-done" onClick={onDone}>Done</button>}
         <div className="seg" role="group" aria-label="Filter action" ref={mode}>
           <button type="button" aria-pressed={!excluding} onClick={() => setExcluding(false)}>Include</button>
           <button type="button" aria-pressed={excluding} onClick={() => setExcluding(true)}>Exclude</button>

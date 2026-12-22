@@ -1,0 +1,6 @@
+{
+  "appId": "com.linnathoncode.flipbook",
+  "appName": "flipbook",
+  "webDir": "dist-mobile",
+  "loggingBehavior": "none"
+}

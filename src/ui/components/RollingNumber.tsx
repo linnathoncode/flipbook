@@ -28,6 +28,8 @@ export function RollingNumber({ value, text, zero }: Reading & { zero: string })
     if (from.text === text) return;
 
     const node = element.current;
+    // On phones the figures in cards simply appear; later changes still roll, and so do the totals on top.
+    if (!prior && document.documentElement.dataset.mobile !== undefined && node?.closest('.tablewrap')) return;
     if (!node || matchMedia('(prefers-reduced-motion: reduce)').matches
       || from.text.replace(/\D/g, '') === text.replace(/\D/g, '')) {
       setRoll(undefined);

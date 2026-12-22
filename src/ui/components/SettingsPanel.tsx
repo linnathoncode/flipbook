@@ -8,6 +8,7 @@ import { TitleBar, type SyncProps } from './TitleBar';
 const PERCENT = 100;
 
 export type WideLayout = 'adaptive' | 'centered';
+import { BackupControls } from './BackupControls';
 
 interface Props {
   wideLayout: WideLayout;
@@ -26,6 +27,7 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
     const percent = Number(event.target.value);
     if (Number.isFinite(percent) && percent >= 0) void updateFeeRate(percent / PERCENT).then(onChange);
   };
+  const phone = document.documentElement.dataset.mobile !== undefined;
   const folderName = (id: string) => folders.find((folder) => folder.id === id)?.name ?? 'a deleted folder';
 
   return (
@@ -34,18 +36,25 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
         <TitleBar title="Settings" {...sync} />
       </header>
       <div className="page settings">
-        <Row title="Wide-screen layout" hint="Adaptive fills the window. Centered keeps the workspace within 1,680 px.">
+        {!phone && <Row title="Wide-screen layout" hint="Adaptive fills the window. Centered keeps the workspace within 1,680 px.">
           <div className="seg" role="group" aria-label="Wide-screen layout">
             <button type="button" aria-pressed={wideLayout === 'adaptive'} onClick={() => onWideLayoutChange('adaptive')}>Adaptive</button>
             <button type="button" aria-pressed={wideLayout === 'centered'} onClick={() => onWideLayoutChange('centered')}>Centered</button>
           </div>
-        </Row>
+        </Row>}
         <Row
           title="Sync with CSFloat"
-          hint="Happens on its own whenever a CSFloat tab loads, every 30 minutes while one is open, and when you open flipbook. It reads your history through the tab you're logged in to. flipbook never sees your password or an API key."
+          hint={phone
+            ? "Happens when you open flipbook and when you tap Sync now. It reads your history through your CSFloat sign-in, which stays on this phone. You type your password only on Steam's own page."
+            : "Happens on its own whenever a CSFloat tab loads, every 30 minutes while one is open, and when you open flipbook. It reads your history through the tab you're logged in to. flipbook never sees your password or an API key."}
         >
           <button className="btn" onClick={sync.onSync} disabled={sync.syncState.kind === 'syncing' || sync.rowPricing}>Sync now</button>
         </Row>
+        {phone && (
+          <Row title="CSFloat sign-in" hint="Signing out keeps your journal on this phone. With sample data showing, this removes the samples so you can sign in.">
+            <button className="btn" onClick={() => window.dispatchEvent(new Event('flipbook:sign-out'))}>Sign out or remove samples</button>
+          </Row>
+        )}
         {listingsError && (
           <Row title="Listings" hint={`Your trades synced, but flipbook could not read what you have listed, so the Listed tags may be out of date. CSFloat said: ${listingsError}`}>
             <span className="hint">Tries again on the next sync.</span>
@@ -86,7 +95,10 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
             </ul>
           )}
         </Row>
-        <Row title="Version" hint="Updates from the Chrome Web Store install on their own and keep your journal.">
+        <Row title="Backup" hint="One file with your trades, folders, rules, hand-made matches and seller fee, for moving to another device. Importing adds to what is here.">
+          <BackupControls onChange={onChange} />
+        </Row>
+        <Row title="Version" hint={phone ? 'Installing a newer APK over this one keeps your journal.' : 'Updates from the Chrome Web Store install on their own and keep your journal.'}>
           <span className="count">{__APP_VERSION__}</span>
         </Row>
       </div>

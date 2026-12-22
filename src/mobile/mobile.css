@@ -1,0 +1,312 @@
+/*
+ * The phone layout. Everything is scoped to html[data-mobile], which only the mobile entry sets,
+ * so the extension's dashboard is untouched.
+ */
+
+html[data-mobile] { -webkit-tap-highlight-color: transparent; }
+html[data-mobile] body { overscroll-behavior: none; }
+
+/* First run */
+.welcome {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px 24px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.welcome img { border-radius: 16px; }
+.welcome h1, .welcome p { margin: 0; }
+.welcome-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; margin-top: 10px; }
+.welcome-actions .btn { height: 48px; justify-content: center; font-size: 15px; }
+.welcome-error { border: 1px solid var(--rule); border-radius: var(--radius); padding: 14px; width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.welcome-error p { margin: 6px 0; }
+
+/* Shell: one scrolling page, navigation at the bottom where the thumb is. */
+html[data-mobile] .fb { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+html[data-mobile] .main { order: 1; flex: 1; min-height: 0; height: auto; overflow-y: auto; display: block; }
+html[data-mobile] .nav {
+  order: 2;
+  position: relative;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0;
+  padding: 4px 4px 6px;
+  height: auto;
+  overflow: visible;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+html[data-mobile] .nav .brand, html[data-mobile] .nav .nav-gap { display: none; }
+/* The wrappers step aside so each button is its own tab. */
+html[data-mobile] .nav > .nav-sec, html[data-mobile] .nav > .nav-foot { display: contents; }
+html[data-mobile] .nav .sheet-picker { position: static; min-width: 0; }
+html[data-mobile] .nav > .sheet-picker > .nav-item,
+html[data-mobile] .nav > .nav-sec > .nav-item,
+html[data-mobile] .nav > .nav-foot > .nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  height: 52px;
+  padding: 0 2px;
+  margin: 0;
+  font-size: 11px;
+  border: 0;
+  background: transparent;
+}
+html[data-mobile] .nav > * > .nav-item > span:not(.cnt),
+html[data-mobile] .nav > .sheet-picker > .nav-item > span {
+  display: block;
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  clip: auto;
+  clip-path: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-mobile] .nav > .sheet-picker > .nav-item > svg:last-child { display: none; }
+html[data-mobile] .nav > * > .nav-item[aria-current='page'] { color: var(--signal); }
+html[data-mobile] .nav > .nav-sec > .nav-item .cnt { position: absolute; top: 2px; left: calc(50% + 8px); }
+html[data-mobile] .nav .sheet-picker-list {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  top: auto;
+  width: auto;
+  max-height: 60dvh;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  box-shadow: 0 8px 40px rgb(0 0 0 / 0.35);
+}
+html[data-mobile] .nav .sheet-picker-list .nav-item { min-height: 48px; font-size: 15px; }
+html[data-mobile] .nav .nav-error { position: absolute; left: 8px; right: 8px; bottom: 100%; background: var(--bg); }
+
+/* Sheet header */
+html[data-mobile] .sheet-workspace { display: block; height: auto; min-height: 100%; }
+html[data-mobile] .title-actions { width: 100%; }
+html[data-mobile] .sync { margin-right: auto; }
+html[data-mobile] .sync.err { white-space: normal; overflow: visible; overflow-wrap: anywhere; max-width: none; }
+html[data-mobile] .btn, html[data-mobile] .seg button { min-height: 40px; }
+html[data-mobile] .seg button { min-width: 44px; }
+
+/* Toolbar stays reachable while the cards scroll. */
+html[data-mobile] .toolbar { position: sticky; top: 0; z-index: 10; background: var(--bg); gap: 8px; }
+html[data-mobile] .toolbar .search-control { flex: 1 1 60%; }
+html[data-mobile] .toolbar .search { width: 100%; }
+html[data-mobile] .toolbar .row-detail-toggle { display: none; }
+html[data-mobile] .toolbar .tb-end { display: none; }
+html[data-mobile] .toolbar.selbar { top: 0; }
+
+/* Trades as cards */
+html[data-mobile] .tablewrap { overflow: visible; transform: none; height: auto; }
+html[data-mobile] table.sheet,
+html[data-mobile] table.sheet tbody { display: block; width: 100%; min-width: 0; }
+html[data-mobile] table.sheet thead, html[data-mobile] table.sheet tfoot { display: none; }
+html[data-mobile] table.sheet tbody > tr.row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: 8px 10px;
+  align-items: start;
+  margin: 8px 10px;
+  padding: 12px;
+  height: auto;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+html[data-mobile] table.sheet tr.row.sel { border-color: var(--signal); box-shadow: inset 0 0 0 1px var(--signal); }
+html[data-mobile] table.sheet tr.row > td {
+  display: block;
+  position: static;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  background: none;
+  box-shadow: none;
+}
+html[data-mobile] table.sheet tr.row > td::before {
+  display: block;
+  font-family: var(--font-ui, inherit);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+html[data-mobile] table.sheet tr.row > td.chk { display: none; }
+html[data-mobile] table.sheet td[data-col='item'] { grid-column: 1 / span 4; grid-row: 1 / span 2; }
+html[data-mobile] table.sheet td[data-col='net'] { grid-column: 5 / span 2; grid-row: 1; text-align: right; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+html[data-mobile] table.sheet td[data-col='percent'] { grid-column: 5 / span 2; grid-row: 2; text-align: right; }
+html[data-mobile] table.sheet td[data-col='percent'] > * { justify-content: flex-end; margin-left: auto; }
+html[data-mobile] table.sheet td[data-col='buy'] { grid-column: span 2; }
+html[data-mobile] table.sheet td[data-col='buy']::before { content: 'Buy'; }
+html[data-mobile] table.sheet td[data-col='sell'] { grid-column: span 2; }
+html[data-mobile] table.sheet td[data-col='sell']::before { content: 'Sell'; }
+html[data-mobile] table.sheet td[data-col='float'] { grid-column: span 2; }
+html[data-mobile] table.sheet td[data-col='float'] .flt { align-items: flex-start; }
+html[data-mobile] table.sheet td[data-col='bought'] { grid-column: span 2; }
+html[data-mobile] table.sheet td[data-col='bought']::before { content: 'Bought'; }
+html[data-mobile] table.sheet td[data-col='sold'] { grid-column: span 2; }
+html[data-mobile] table.sheet td[data-col='sold']::before { content: 'Sold'; }
+html[data-mobile] table.sheet td[data-col='held'] { grid-column: span 2; }
+html[data-mobile] table.sheet td[data-col='held']::before { content: 'Held'; }
+html[data-mobile] table.sheet td[data-col='prices'] { grid-column: span 3; }
+html[data-mobile] table.sheet td[data-col='now'] { grid-column: span 3; text-align: right; }
+html[data-mobile] table.sheet td[data-col='now']::before { content: 'If sold now'; }
+html[data-mobile] table.sheet td[data-col='market'] { grid-column: 1 / -1; }
+html[data-mobile] table.sheet tr.row > td[data-col='fee'],
+html[data-mobile] table.sheet tr.row > td:empty,
+html[data-mobile] table.sheet tr.row.open > td[data-col='sold'] { display: none; }
+html[data-mobile] table.sheet .item-with-disclosure { display: flex; align-items: flex-start; gap: 10px; }
+html[data-mobile] table.sheet .row-disclosure { display: none; }
+html[data-mobile] table.sheet .itm { min-width: 0; flex: 1; gap: 10px; }
+html[data-mobile] table.sheet .item-layout { min-width: 0; flex: 1; display: block; }
+html[data-mobile] table.sheet .item-heading { display: flex; flex-wrap: wrap; column-gap: 6px; align-items: baseline; }
+html[data-mobile] table.sheet .nm { white-space: normal; overflow-wrap: break-word; }
+html[data-mobile] table.sheet .tile { width: 52px; height: 40px; flex: none; }
+html[data-mobile] table.sheet tr.trade-detail-row,
+html[data-mobile] table.sheet tr.trade-detail-row > td,
+html[data-mobile] table.sheet td.empty { display: block; width: auto; }
+html[data-mobile] table.sheet tr.trade-detail-row { margin: -4px 10px 8px; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+html[data-mobile] table.sheet tr.trade-detail-row > td { padding: 0; }
+
+/* Pager */
+html[data-mobile] .pager { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+html[data-mobile] .pager .hint { display: none; }
+
+/* Filters as a sheet that rises from the bottom. */
+html[data-mobile] .filters {
+  position: fixed;
+  z-index: 25;
+  left: 0;
+  right: 0;
+  bottom: 63px;
+  max-height: 68dvh;
+  overflow-y: auto;
+  background: var(--bg);
+  border-top: 1px solid var(--rule);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -8px 40px rgb(0 0 0 / 0.4);
+}
+html[data-mobile] .filter-actions { position: sticky; top: 0; z-index: 1; background: var(--bg); display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-mobile] .filters-done { order: 9; margin-left: auto; }
+html[data-mobile] .chip { min-height: 38px; }
+
+/* Menus open as a bottom sheet instead of at the finger. */
+html[data-mobile] .menu {
+  position: fixed !important;
+  left: 8px !important;
+  right: 8px !important;
+  top: auto !important;
+  bottom: 72px !important;
+  width: auto;
+  max-height: 60dvh;
+  overflow-y: auto;
+  z-index: 40;
+}
+html[data-mobile] .menu button { min-height: 44px; }
+
+/* Fixed places, so cards line up whether or not a trade has closed. */
+html[data-mobile] table.sheet tr.row > td[data-col='buy'] { grid-area: 3 / 1 / auto / span 2; }
+html[data-mobile] table.sheet tr.row > td[data-col='sell'] { grid-area: 3 / 3 / auto / span 2; }
+html[data-mobile] table.sheet tr.row > td[data-col='float'] { grid-area: 3 / 5 / auto / span 2; align-self: end; }
+html[data-mobile] table.sheet tr.row > td[data-col='float'] .flt { align-items: flex-end; }
+html[data-mobile] table.sheet tr.row > td[data-col='bought'] { grid-area: 4 / 1 / auto / span 2; }
+html[data-mobile] table.sheet tr.row > td[data-col='sold'] { grid-area: 4 / 3 / auto / span 2; }
+html[data-mobile] table.sheet tr.row > td[data-col='held'] { grid-area: 4 / 5 / auto / span 2; text-align: right; }
+
+/* Analytics: two figures a row so big numbers never collide; panels one under another. */
+html[data-mobile] .analytics-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-mobile] .an-top-left,
+html[data-mobile] .an-top-left > .an-row { grid-template-columns: minmax(0, 1fr); }
+
+/* Trade details under a card */
+html[data-mobile] .sheet .trade-detail-row .trade-details { padding: 12px; box-sizing: border-box; }
+html[data-mobile] .trade-details .flt { align-items: flex-start; }
+html[data-mobile] .trade-details .capt { padding: 0; margin: 0; }
+html[data-mobile] .page.settings .settings-row { display: block; }
+html[data-mobile] .analytics-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+html[data-mobile] .an-ex-grid { grid-template-columns: minmax(0, 1fr); }
+/* A tap anywhere on a card opens its details; the CSFloat link must not swallow taps on the name. */
+html[data-mobile] table.sheet tr.row .nm-link { pointer-events: none; text-decoration: none; }
+html[data-mobile] .page.settings .settings-row > div + * { margin-top: 10px; }
+html[data-mobile] .trade-detail-row .float-curve { padding: 12px; margin: 0; box-sizing: border-box; }
+
+/* --- Second pass, from a real journal: many cheap items, so cards are short and figures line up. --- */
+html[data-mobile] table.sheet tbody > tr.row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 8px; margin: 6px 10px; padding: 10px 12px; }
+html[data-mobile] table.sheet tr.row > td[data-col='item'] { grid-area: 1 / 1 / span 2 / span 3; }
+html[data-mobile] table.sheet tr.row > td[data-col='net'] { grid-area: 1 / 4 / auto / span 2; text-align: right; font-size: 16px; line-height: 1.25; }
+html[data-mobile] table.sheet tr.row > td[data-col='percent'] { grid-area: 2 / 4 / auto / span 2; text-align: right; }
+html[data-mobile] table.sheet tr.row > td[data-col='net'] .tag { font-size: 13px; }
+html[data-mobile] table.sheet tr.row > td[data-col='buy'] { grid-area: 3 / 1 / auto / auto; }
+html[data-mobile] table.sheet tr.row > td[data-col='sell'] { grid-area: 3 / 2 / auto / auto; }
+html[data-mobile] table.sheet tr.row > td[data-col='bought'] { grid-area: 3 / 3 / auto / auto; }
+html[data-mobile] table.sheet tr.row > td[data-col='sold'] { grid-area: 3 / 4 / auto / auto; }
+html[data-mobile] table.sheet tr.row.open > td[data-col='bought'] { grid-area: 3 / 2 / auto / auto; }
+html[data-mobile] table.sheet tr.row > td[data-col='held'] { grid-area: 3 / 3 / auto / auto; text-align: left; }
+html[data-mobile] table.sheet tr.row > td[data-col='float'] { grid-area: 3 / 5 / auto / auto; align-self: end; font-size: 11px; }
+html[data-mobile] table.sheet tr.row > td[data-col='float'] .wbar { width: 100%; min-width: 0; }
+html[data-mobile] table.sheet tr.row > td[data-col='prices'] { grid-area: 4 / 1 / auto / span 3; }
+html[data-mobile] table.sheet tr.row > td[data-col='now'] { grid-area: 4 / 4 / auto / span 2; text-align: right; }
+
+/* Small links get a finger-sized hit area without moving the text around them. */
+html[data-mobile] table.sheet .link { position: relative; }
+html[data-mobile] table.sheet .link::after { content: ''; position: absolute; inset: -12px -10px; }
+
+/* Title and Sync share a line; the sync status goes under it. */
+html[data-mobile] .titlebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+html[data-mobile] .titlebar > h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+html[data-mobile] .titlebar > .title-actions { display: contents; }
+html[data-mobile] .titlebar > .title-actions > .btn { order: 1; }
+html[data-mobile] .titlebar > .title-actions > .sync { order: 2; flex: 1 0 100%; margin: 0; }
+html[data-mobile] .titlebar > :not(h1, .title-actions, input) { order: 3; }
+
+/* One line: previous, where you are, next. */
+html[data-mobile] .pager > .count, html[data-mobile] .pager .seg { display: none; }
+html[data-mobile] .pager .tb-end { display: flex; justify-content: center; align-items: center; gap: 16px; width: 100%; margin: 0; }
+html[data-mobile] .pager .tb-end .count { white-space: nowrap; }
+html[data-mobile] .pager .btn.sq { width: 56px; height: 44px; }
+
+html[data-mobile] .nav > * > .nav-item { letter-spacing: -0.02em; }
+/* Few flips behind a figure: muted ink rather than see-through, which this WebView draws distorted. */
+html[data-mobile] .is-low-n { opacity: 1; }
+html[data-mobile] .is-low-n .an-speed-lbl, html[data-mobile] .is-low-n .an-rarity-lbl { color: var(--muted); }
+html[data-mobile] .an-speed-row, html[data-mobile] .an-ex-row, html[data-mobile] .an-cap-item { min-height: 36px; }
+
+html[data-mobile] .titlebar > h1 { flex: 1 1 auto; width: auto; overflow-wrap: break-word; }
+html[data-mobile] .titlebar > .title-actions > .sync { flex: 1 0 100%; width: 100%; max-width: none; }
+/* A bare "Open" needs little room, so long names get it. */
+html[data-mobile] table.sheet tr.row.open:has(> td[data-col='net'] > .tag.open) > td[data-col='item'] { grid-column: 1 / span 4; }
+html[data-mobile] table.sheet tr.row.open:has(> td[data-col='net'] > .tag.open) > td[data-col='net'] { grid-column: 5; }
+/* Holds have no profit figure up here, so the name takes the whole line. */
+html[data-mobile] table.sheet tr.row:not(:has(> td[data-col='net']:not(:empty))) > td[data-col='item'] { grid-column: 1 / -1; }
+
+/* The app draws behind the status and gesture bars, so keep everything clear of them. Capacitor sets the
+   variables where the WebView reports no insets of its own. */
+html[data-mobile] {
+  --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+html[data-mobile] .fb { box-sizing: border-box; padding-top: var(--top); background: var(--bg); }
+html[data-mobile] .nav { padding-bottom: calc(6px + var(--bottom)); }
+html[data-mobile] .filters { bottom: calc(63px + var(--bottom)); }
+html[data-mobile] .menu { bottom: calc(72px + var(--bottom)) !important; }
+html[data-mobile] .welcome { padding-block: calc(32px + var(--top)) calc(32px + var(--bottom)); }
