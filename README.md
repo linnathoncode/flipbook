@@ -12,35 +12,33 @@
 
 ![flipbook Flips sheet](docs/flips-light.png)
 
-Pairs every CSFloat sale with its buy, shows net profit and ROI after fees, highlights trade holds and active listings, and puts lowest list and instant-sell quotes right inside the row.
+Pairs every CSFloat sale with its buy and shows your profit after fees. Trade holds, listings and current prices are in the same row.
 
 ### Holds
 
 ![flipbook Holds sheet](docs/holds-light.png)
 
-Keeps long-term holds out of your Flips totals while tracking live **Worth now** and **If sold now** values. Sold holds move straight to Flips from their row or all at once.
+Keeps long-term holds out of your Flips totals and shows what they're worth now and what you'd make selling them.
 
 ### Analytics
 
 ![flipbook Analytics dashboard](docs/analytics-light.png)
 
-Shows where your capital sits (click to filter), a 90-day flip calendar, Price × Wear, Type ROI & Speed, Hold Days, Float Rank, Collections, Rarity, Variant/Sticker/Pattern edges, and Repeat Flips across 30 days, 90 days, or all time.
+Shows where your money is tied up and what flips best, by price, wear, type, float, collection and hold time.
 
 ### Android
 
 <img src="docs/android-dark.png" alt="flipbook on Android, showing the Flips sheet with sample data" width="300" />
 
-The same journal, laid out for a phone: trades are cards, long-press selects them, and filters and folders slide up from the bottom.
+The same journal, laid out for a phone.
 
 ## How it connects to CSFloat
 
-In Chrome, flipbook reads your trades through the **CSFloat tab you're already logged in to**. On Android, you sign in once on CSFloat's own page inside the app, and the login stays on your phone. Either way it only reads your trades, never asks for an API key, and has no server of its own: your journal stays on your device.
+flipbook reads your trades through your own CSFloat login: the tab you have open in Chrome, or a sign-in inside the Android app. It only reads, never asks for an API key, and keeps your journal on your device.
 
-> Removing the extension or the app deletes its journal. Use **Settings → Download backup** first if you want to keep it.
+> Removing the extension or the app deletes its journal. To keep it, use **Settings → Download backup** first.
 
-### Moving between devices
-
-Each device syncs trades from CSFloat by itself, but folders, rules and hand-made matches stay where you made them. To copy them over, use **Download backup** in Settings on one device and **Import backup** on the other. It's a one-time copy, not a live sync.
+Trades sync on every device, but folders, rules and hand-made matches don't. To copy those over, download a backup in Settings on one device and import it on the other.
 
 ## Install in Chrome
 
@@ -59,7 +57,7 @@ npm run build
 
 ## Install on Android
 
-There is no ready-made download yet, so you build the app yourself. You need Android 8 or newer on the phone, and [Node.js](https://nodejs.org) 24+ and [Android Studio](https://developer.android.com/studio) on your computer. Set `JAVA_HOME` to Android Studio's `jbr` folder and `ANDROID_HOME` to your Android SDK, then:
+There's no ready-made download, so you build the app yourself. You need Android 8 or newer, [Node.js](https://nodejs.org) 24+ and [Android Studio](https://developer.android.com/studio). Set `JAVA_HOME` to Android Studio's `jbr` folder and `ANDROID_HOME` to your Android SDK, then run this in the `flipbook` folder:
 
 ```sh
 npm install
@@ -68,11 +66,8 @@ cd android
 ./gradlew assembleRelease
 ```
 
-1. Copy `android/app/build/outputs/apk/release/app-release.apk` to your phone and open it. Android asks you to allow installs from that source.
-2. Open flipbook, tap **Sign in to CSFloat**, and sign in through Steam.
-3. Back on CSFloat, tap **Done** to sync.
-
-Installing a newer build over the old one keeps your journal, as long as both were built on the same computer.
+1. Copy `android/app/build/outputs/apk/release/app-release.apk` to your phone and open it.
+2. Tap **Sign in to CSFloat**, sign in through Steam, then tap **Done** to sync.
 
 ## Update
 
@@ -82,7 +77,7 @@ npm install
 npm run build
 ```
 
-Then click the reload arrow on flipbook in `chrome://extensions`. Your journal is kept. For Android, build and install the APK again.
+Then click the reload arrow on flipbook in `chrome://extensions`. For Android, build the APK again on the same computer and install it over the old one. Your journal is kept either way.
 
 ## Credits
 
