@@ -30,7 +30,7 @@ Shows where your capital sits (click to filter), a 90-day flip calendar, Price Ã
 
 <img src="docs/android-dark.png" alt="flipbook on Android, showing the Flips sheet with sample data" width="300" />
 
-The same journal, laid out for a phone: trades are cards, long-press selects them, and filters and folders slide up from the bottom. You can look around with sample data before signing in.
+The same journal, laid out for a phone: trades are cards, long-press selects them, and filters and folders slide up from the bottom.
 
 ## How it connects to CSFloat
 
