@@ -1,7 +1,9 @@
-"""Builds the Android launcher icons and splash images from public/icons/128.png.
+"""Builds the legacy launcher PNGs and splash images from public/icons/128.png.
 
-The extension ships no vector, so the glyph and the folded corner are re-edged at high resolution
-from that file; the soft paper shading underneath scales up as it is.
+The adaptive launcher icon is not made here any more: it is vector art in
+android/app/src/main/res/drawable/ic_launcher_foreground.xml and ic_launcher_background.xml
+(the same "f", paper and fold, redrawn so launchers draw it sharp at any size). Edit those files
+to change it. This script only rebuilds the pre-Android 8 PNGs and the splash from the 128 px file.
 """
 from pathlib import Path
 
@@ -99,8 +101,6 @@ for density, scale in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi
     folder = RES / f'mipmap-{density}'
     tile(round(48 * scale), 'square').save(folder / 'ic_launcher.png')
     tile(round(48 * scale), 'round').save(folder / 'ic_launcher_round.png')
-    layer(glyph, round(108 * scale), 'RGBA').save(folder / 'ic_launcher_foreground.png')
-    layer(background, round(108 * scale), 'RGB').save(folder / 'ic_launcher_background.png')
 
 for splash in RES.glob('drawable*/splash.png'):
     width, height = Image.open(splash).size
