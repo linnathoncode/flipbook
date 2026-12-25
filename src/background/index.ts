@@ -1,6 +1,8 @@
-import { announceJournalUpdated, announcePricing, handleFloatCurveRequests, handleItemPriceRequests, handleSyncRequests } from '../app/messages';
+import { autoBackup } from '../app/autoBackup';
+import { announceJournalUpdated, announcePricing, handleBackupRetries, handleFloatCurveRequests, handleItemPriceRequests, handleSyncRequests } from '../app/messages';
 import { fetchFloatCurveFromCsfloat, isSyncStale, priceItemFromCsfloat, syncFromCsfloat, type SyncOptions, type SyncOutcome } from '../app/sync';
 import { CSFLOAT_ORIGIN } from '../io/csfloatSync';
+import { downloadsFolder } from './downloads';
 
 const DASHBOARD_URL = chrome.runtime.getURL('dashboard.html');
 const SYNC_ALARM = 'flipbook/periodic-sync';
@@ -19,7 +21,10 @@ function queueMarketWork<T>(run: () => Promise<T>): Promise<T> {
 function sync(options: SyncOptions): Promise<SyncOutcome> {
   runningSync ??= queueMarketWork(() => syncFromCsfloat(options, announcePricing))
     .then((outcome) => {
-      if (outcome.status === 'synced') announceJournalUpdated();
+      if (outcome.status === 'synced') {
+        announceJournalUpdated();
+        void backUp();
+      }
       return outcome;
     })
     .finally(() => {
@@ -35,7 +40,13 @@ async function syncIfStale(): Promise<void> {
   await sync({ openTabIfNeeded: false }).catch(announceJournalUpdated);
 }
 
+/** Does nothing until a day has passed and something changed. */
+async function backUp(retry = false): Promise<void> {
+  if (await autoBackup(downloadsFolder, { retry })) announceJournalUpdated();
+}
+
 handleSyncRequests(sync);
+handleBackupRetries(() => backUp(true));
 handleItemPriceRequests((name) => queueMarketWork(() => priceItemFromCsfloat(name)));
 handleFloatCurveRequests((item, options) => queueMarketWork(() => fetchFloatCurveFromCsfloat(item, options)));
 
@@ -44,7 +55,8 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === SYNC_ALARM) void syncIfStale();
+  // Backing up here too catches changes made by hand, with or without a CSFloat tab.
+  if (alarm.name === SYNC_ALARM) void syncIfStale().finally(() => backUp());
 });
 
 chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {

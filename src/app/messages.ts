@@ -7,6 +7,7 @@ const SYNC_REQUEST = 'flipbook/sync';
 const JOURNAL_UPDATED = 'flipbook/journal-updated';
 const PRICING = 'flipbook/pricing';
 const ITEM_PRICE_REQUEST = 'flipbook/item-price';
+const BACKUP_RETRY = 'flipbook/backup-retry';
 const FLOAT_CURVE_REQUEST = 'flipbook/float-curve';
 
 interface SyncRequest extends SyncOptions {
@@ -33,6 +34,19 @@ export function handleSyncRequests(sync: (options: SyncOptions) => Promise<SyncO
       .then((outcome) => reply({ ok: true, outcome }))
       .catch((cause: unknown) => reply({ ok: false, error: errorText(cause) }));
     return true; // Keeps the channel open for the async reply.
+  });
+}
+
+/** Tries a failed automatic backup again. How it went is stored with the copies. */
+export async function retryAutoBackup(): Promise<void> {
+  await chrome.runtime.sendMessage({ type: BACKUP_RETRY });
+}
+
+export function handleBackupRetries(retry: () => Promise<void>): void {
+  chrome.runtime.onMessage.addListener((message: Message, _sender, reply: () => void) => {
+    if (message.type !== BACKUP_RETRY) return false;
+    void retry().finally(() => reply());
+    return true;
   });
 }
 

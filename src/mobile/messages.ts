@@ -2,6 +2,7 @@
  * Stands in for app/messages in the mobile build. There is no background worker here,
  * so the dashboard runs the same sync itself, one piece of market work at a time.
  */
+import { autoBackup } from '../app/autoBackup';
 import {
   fetchFloatCurveFromCsfloat,
   priceItemFromCsfloat,
@@ -14,7 +15,7 @@ import {
 import { updateSettings } from '../io/journalStore';
 import type { PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
-import { isSignedIn, showLogin } from './csfloatTab';
+import { isSignedIn, phoneFolder, showLogin } from './csfloatTab';
 import { clearSample } from './sample';
 
 const SIGNED_OUT = 'Not signed in to CSFloat.';
@@ -44,9 +45,19 @@ async function sync(options: SyncOptions): Promise<SyncOutcome> {
   await signInIfNeeded();
   await clearSample();
   const outcome = await syncFromCsfloat(options, (progress) => pricingListeners.forEach((listener) => listener(progress)));
-  if (outcome.status === 'synced') journalListeners.forEach((listener) => listener());
+  if (outcome.status === 'synced') {
+    journalListeners.forEach((listener) => listener());
+    void backUp();
+  }
   return outcome;
 }
+
+/** Does nothing until a day has passed and something changed. */
+export async function backUp(retry = false): Promise<void> {
+  if (await autoBackup(phoneFolder, { retry })) journalListeners.forEach((listener) => listener());
+}
+
+export const retryAutoBackup = (): Promise<void> => backUp(true);
 
 export function requestSync(options: SyncOptions): Promise<SyncOutcome> {
   runningSync ??= queueMarketWork(() => sync(options)).finally(() => {

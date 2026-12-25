@@ -6,6 +6,7 @@ import '../ui/styles.css';
 import './mobile.css';
 import { loadSettings, loadTrades } from '../io/journalStore';
 import { installCsfloatTab, shareFile, signOut } from './csfloatTab';
+import { backUp } from './messages';
 import { installPhoneControls } from './phone';
 import { clearSample, usingSample } from './sample';
 import { Welcome } from './Welcome';
@@ -15,6 +16,9 @@ installPhoneControls(shareFile);
 window.addEventListener('flipbook:sign-out', () => {
   void signOut().then(clearSample).then(() => location.reload());
 });
+// No background worker here, so backups happen when flipbook is opened, left or synced.
+void backUp();
+document.addEventListener('visibilitychange', () => void backUp());
 document.documentElement.dataset.mobile = '';
 // The welcome screen comes before useTheme, so set the saved or system theme here.
 const saved = localStorage.getItem('flipbook:theme');
