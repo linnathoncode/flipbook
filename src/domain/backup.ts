@@ -33,8 +33,14 @@ export function parseBackup(text: string): Backup {
   if (data?.format !== BACKUP_FORMAT) throw new Error('This file is not a flipbook backup.');
   if (data.version !== BACKUP_VERSION) throw new Error('This backup is from a different flipbook version. Update both and export again.');
   const lists = [data.trades, data.lockedMatches, data.folders, data.placements, data.rules];
-  const complete = lists.every(Array.isArray) && typeof data.feeRate === 'number'
-    && data.trades!.every((trade) => typeof trade?.id === 'string' && typeof trade.priceCents === 'number' && typeof trade.item?.marketHashName === 'string');
+  const texts = (...values: unknown[]) => values.every((value) => typeof value === 'string');
+  const complete = lists.every(Array.isArray) && Number.isFinite(data.feeRate)
+    && data.trades!.every((trade) => texts(trade?.id, trade?.at, trade?.item?.marketHashName) && Number.isFinite(trade.priceCents) && (trade.side === 'buy' || trade.side === 'sell'))
+    && data.lockedMatches!.every((match) => texts(match?.sellId, match?.buyId))
+    && data.folders!.every((folder) => texts(folder?.id, folder?.name))
+    && data.placements!.every((placement) => Array.isArray(placement) && texts(placement[0], placement[1]))
+    && data.rules!.every((rule) => texts(rule?.kind, rule?.folderId, rule?.since))
+    && (data.prices === undefined || (Array.isArray(data.prices) && data.prices.every((quote) => texts(quote?.name, quote?.fetchedAt))));
   if (!complete) throw new Error('This backup is incomplete or damaged.');
   return data as Backup;
 }
@@ -46,6 +52,15 @@ export function parseBackup(text: string): Backup {
 export function tradesToAdd(have: Trade[], incoming: Trade[]): Trade[] {
   const ids = new Set(have.map((trade) => trade.id));
   return incoming.filter((trade) => !ids.has(trade.id));
+}
+
+/**
+ * This device's hand-made matches that use a buy the backup pairs with another sale.
+ * Keeping both would count that buy twice.
+ */
+export function matchesToDrop(have: Match[], incoming: Match[]): string[] {
+  const sellByBuy = new Map(incoming.map((match) => [match.buyId, match.sellId]));
+  return have.filter((match) => (sellByBuy.get(match.buyId) ?? match.sellId) !== match.sellId).map((match) => match.sellId);
 }
 
 /** Whichever device priced an item last is right. */

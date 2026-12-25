@@ -103,10 +103,65 @@ export async function saveSettings(settings: Settings): Promise<void> {
   await (await db()).put('meta', settings, SETTINGS_KEY);
 }
 
-/** Read-modify-write of the stored settings: merges `change` (or what it returns) over them. */
+/**
+ * Read-modify-write of the stored settings: merges `change` (or what it returns) over them.
+ * One transaction, so a sync finishing in the background can't undo a change made in the dashboard.
+ */
 export async function updateSettings(change: Partial<Settings> | ((settings: Settings) => Partial<Settings>)): Promise<void> {
-  const settings = await loadSettings();
-  await saveSettings({ ...settings, ...(typeof change === 'function' ? change(settings) : change) });
+  const tx = (await db()).transaction('meta', 'readwrite');
+  const settings = { ...DEFAULT_SETTINGS, ...(await tx.store.get(SETTINGS_KEY)) };
+  await tx.store.put({ ...settings, ...(typeof change === 'function' ? change(settings) : change) }, SETTINGS_KEY);
+  await tx.done;
+}
+
+export interface JournalWrite {
+  trades: Trade[];
+  lockedMatches: Match[];
+  /** Sales whose hand-made match goes. */
+  unlocked?: string[];
+  folders: Folder[];
+  /** [tradeId, folderId] */
+  placements: [string, string][];
+  /** Left out: saved prices stay as they are. */
+  prices?: PriceQuote[];
+  settings: (settings: Settings) => Settings;
+}
+
+/**
+ * Writes a whole backup in one transaction: all of it lands, or none of it.
+ * `replace` empties the stores first; otherwise the rows are put over what's there.
+ */
+export async function writeJournal(write: JournalWrite, { replace }: { replace: boolean }): Promise<void> {
+  const tx = (await db()).transaction(['trades', 'lockedMatches', 'folders', 'placements', 'prices', 'meta'], 'readwrite');
+  const [trades, lockedMatches, folders, placements, prices, meta] = [
+    tx.objectStore('trades'), tx.objectStore('lockedMatches'), tx.objectStore('folders'),
+    tx.objectStore('placements'), tx.objectStore('prices'), tx.objectStore('meta'),
+  ];
+  try {
+    const settings = write.settings({ ...DEFAULT_SETTINGS, ...(await meta.get(SETTINGS_KEY)) });
+    if (replace) {
+      await Promise.all([trades.clear(), lockedMatches.clear(), folders.clear(), placements.clear(), write.prices && prices.clear()]);
+    }
+    await Promise.all([
+      meta.put(settings, SETTINGS_KEY),
+      ...write.trades.map((trade) => trades.put(trade)),
+      ...(write.unlocked ?? []).map((sellId) => lockedMatches.delete(sellId)),
+      ...write.lockedMatches.map((match) => lockedMatches.put(match)),
+      ...write.folders.map((folder) => folders.put(folder)),
+      ...write.placements.map(([tradeId, folderId]) => placements.put({ tradeId, folderId })),
+      ...(write.prices ?? []).map((quote) => prices.put(quote)),
+    ]);
+  } catch (cause) {
+    // A row the store refuses doesn't abort by itself, and half a journal is worse than none.
+    tx.done.catch(() => undefined);
+    try {
+      tx.abort();
+    } catch {
+      // Already aborted by the failure.
+    }
+    throw cause;
+  }
+  await tx.done;
 }
 
 export async function loadFolders(): Promise<Folder[]> {

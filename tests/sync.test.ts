@@ -4,32 +4,9 @@ import { clearInventoryCache } from '../src/io/csfloatSync';
 import { loadPrices, loadSettings, loadTrades, placeTrades, savePrices, saveSettings } from '../src/io/journalStore';
 import { itemPriceKey } from '../src/domain/prices';
 import { normalizeItem } from '../src/domain/csfloatTrades';
+import { clearDatabases } from './memoryIdb';
 
-const { stores } = vi.hoisted(() => ({ stores: new Map<string, Map<string, unknown>>() }));
-
-vi.mock('idb', () => {
-  const store = (name: string) => {
-    if (!stores.has(name)) stores.set(name, new Map());
-    return stores.get(name)!;
-  };
-  return {
-    openDB: async () => ({
-      get: async (name: string, id: string) => store(name).get(id),
-      getAll: async (name: string) => [...store(name).values()],
-      put: async (name: string, value: unknown, key: string) => store(name).set(key, value),
-      transaction: (name: string) => ({
-        store: {
-          put: async (value: { id?: string; name?: string; tradeId?: string }) =>
-            store(name).set((value.id ?? value.name ?? value.tradeId)!, value),
-          getAll: async () => [...store(name).values()],
-          delete: async (id: string) => store(name).delete(id),
-          clear: async () => store(name).clear(),
-        },
-        done: Promise.resolve(),
-      }),
-    }),
-  };
-});
+vi.mock('idb', () => import('./memoryIdb'));
 
 const seller = '76561198000000001';
 const buyer = '76561198000000002';
@@ -53,7 +30,7 @@ function sync(trades: CsfloatTrade[], owner = seller) {
 }
 
 beforeEach(() => {
-  stores.clear();
+  clearDatabases();
   clearInventoryCache();
   vi.stubGlobal('chrome', {
     tabs: { query: async () => [{ id: 1 }] },
