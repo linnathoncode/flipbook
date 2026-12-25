@@ -450,6 +450,18 @@ input {
   margin-inline-end: 4px;
 }
 
+.sel-profit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin-inline-end: 8px;
+}
+
+.sel-profit .est {
+  text-decoration: none;
+}
+
 .search {
   height: var(--control-height);
   width: 220px;
@@ -874,6 +886,10 @@ input {
   min-height: 0;
   overflow: auto;
   background-color: var(--bg);
+}
+
+.tablewrap[data-pointer-focus] {
+  outline: none;
 }
 
 .pager {

@@ -539,6 +539,27 @@ export interface RowTotals {
   nowPercent?: number;
 }
 
+/** What the selected rows made, and what the priced open ones would make sold now. The two never add up into one figure. */
+export interface SelectionProfit {
+  net?: number;
+  percent?: number;
+  nowNet?: number;
+  nowPercent?: number;
+  /** Rows in neither figure: open buys with no price, and sales with no buy. */
+  uncounted: number;
+}
+
+export function selectionProfit(rows: SheetRow[]): SelectionProfit {
+  const { net, weightedPercent, nowNet, nowPercent } = totalRows(rows);
+  return {
+    net,
+    percent: weightedPercent,
+    nowNet,
+    nowPercent,
+    uncounted: rows.filter((row) => row.status !== 'closed' && !row.quote).length,
+  };
+}
+
 /** Blank where nothing in the rows has that figure, so an all-open sheet doesn't show $0.00 sold. */
 export function totalRows(rows: SheetRow[]): RowTotals {
   const closed = rows.filter((row) => row.status === 'closed');
