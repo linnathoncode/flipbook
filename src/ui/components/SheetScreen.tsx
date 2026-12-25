@@ -195,7 +195,13 @@ export function SheetScreen({
           inspectorId={showInspector ? detailsId : undefined} filtersVisible={view.filtersOpen} onFilters={showFilters} />
       )}
       {!showInspector && view.filtersOpen && filterControls}
-      <div className="tablewrap" ref={ledger} role="region" aria-label="Trade ledger" tabIndex={0}>
+      <div className="tablewrap" ref={ledger} role="region" aria-label="Trade ledger" tabIndex={0}
+        // Clicking a row focuses this scroller, and the Shift of a shift-click then counts as keyboard use,
+        // so the browser would ring the whole table. Only focus that came from the keyboard gets the ring.
+        onPointerDown={(event) => { event.currentTarget.dataset.pointerFocus = ''; }}
+        onFocus={(event) => {
+          if (event.target === event.currentTarget && event.target.matches(':focus-visible')) delete event.currentTarget.dataset.pointerFocus;
+        }}>
         <SheetTable
           rows={firstCardsOnly ? pageRows.slice(0, FIRST_CARDS) : pageRows}
           allRows={shown}

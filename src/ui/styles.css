@@ -876,6 +876,10 @@ input {
   background-color: var(--bg);
 }
 
+.tablewrap[data-pointer-focus] {
+  outline: none;
+}
+
 .pager {
   min-height: var(--sheet-pager-height);
   display: flex;
