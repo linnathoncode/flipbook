@@ -52,6 +52,18 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
   const busy = progress !== undefined || sync.syncState.kind === 'syncing' || sync.rowPricing || sync.pricing !== undefined;
   const nothing = checks.length > 0 && ideas.orders.length === 0 && ideas.snipes.length === 0;
 
+  const waiting = (
+    <ul className="bn-list">
+      {upNext.map(({ name, item, record }) => (
+        <li key={name}>
+          <ItemName name={name} item={item} />
+          <span className="hint">{plural(record.count, 'flip')} · {formatPercent(record.roi * 100)}{record.medianDays !== undefined && ` · ${plural(Math.round(record.medianDays), 'day')}`}</span>
+          {marketOf(name)}
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <>
       <header className="top">
@@ -94,28 +106,8 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
             {ideas.orders.slice(0, SHOWN).map((idea) => <OrderRow key={idea.name} idea={idea} market={marketOf(idea.name)} />)}
           </Section>
         )}
-        {upNext.length > 0 ? (
-          <Section title={checks.length ? 'Next to check' : 'Worth checking'}>
-            <ul className="bn-list">
-              {upNext.map(({ name, item, record }) => (
-                <li key={name}>
-                  <ItemName name={name} item={item} />
-                  <span className="hint">{plural(record.count, 'flip')} · {formatPercent(record.roi * 100)}{record.medianDays !== undefined && ` · ${plural(Math.round(record.medianDays), 'day')}`}</span>
-                  {marketOf(name)}
-                </li>
-              ))}
-            </ul>
-          </Section>
-        ) : candidates.length === 0 && (
-          <Section title="Worth checking">
-            <p className="note flush">
-              {history.flips === 0 ? 'No finished flips yet, so a check goes by CSFloat alone.' : 'None of your flips under this price have made money yet, so a check goes by CSFloat alone.'}
-            </p>
-          </Section>
-        )}
         {ideas.passed.length > 0 && (
-          <details className="bn-passed">
-            <summary>Checked and left out ({ideas.passed.length})</summary>
+          <Section title="Checked, not worth it now">
             <ul className="bn-list">
               {ideas.passed.map(({ name, item, reason }) => (
                 <li key={name}>
@@ -125,7 +117,20 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
                 </li>
               ))}
             </ul>
+          </Section>
+        )}
+        {upNext.length > 0 ? (checks.length > 0 ? (
+          <details className="bn-passed">
+            <summary>Not checked yet ({upNext.length})</summary>
+            {waiting}
           </details>
+        ) : <Section title="Worth checking">{waiting}</Section>
+        ) : candidates.length === 0 && (
+          <Section title="Worth checking">
+            <p className="note flush">
+              {history.flips === 0 ? 'No finished flips yet, so a check goes by CSFloat alone.' : 'None of your flips under this price have made money yet, so a check goes by CSFloat alone.'}
+            </p>
+          </Section>
         )}
       </div>
     </>

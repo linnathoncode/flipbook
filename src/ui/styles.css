@@ -3718,8 +3718,15 @@ a.market-link:active {
   font-weight: 600;
 }
 
-.bn-list .bn-market {
-  grid-column: 1 / -1;
+/* Reason on top, prices under it, both beside the picture. */
+@media (min-width: 961px) {
+  .bn-list li:has(.bn-market) .itm {
+    grid-row: span 2;
+  }
+
+  .bn-list .bn-market {
+    grid-column: 2;
+  }
 }
 
 .bn-why .bn-caution {
