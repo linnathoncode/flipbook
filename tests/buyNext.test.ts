@@ -1,6 +1,6 @@
 import { checkMarket, newFinds, nextToCheck, OWN_ITEMS_PER_CHECK } from '../src/app/buyNext';
 import {
-  buildIdeas, copyResale, isPatternPriced, ordinaryResale, readDemand, readHistory, shortlist, usualPrices,
+  buildIdeas, copyResale, isPatternPriced, marketNow, ordinaryResale, readDemand, readHistory, shortlist, usualPrices,
   type MarketCheck, type MarketSale,
 } from '../src/domain/buyNext';
 import { buildFlip, type Flip } from '../src/domain/profit';
@@ -44,6 +44,21 @@ function check(more: Partial<MarketCheck> = {}): MarketCheck {
 const options = { feeRate: 0.02, target: 0.1, maxCents: 5000, now: NOW };
 const history = (flips: Flip[] = []) => readHistory(flips, [], NOW);
 const steady = () => [2, 12, 22, 32, 42, 52].map((days) => flip(slate, 850, 1000, days));
+
+describe('the market line', () => {
+  it('takes the cheapest listing, the top buy order and the newest sale', () => {
+    const now = marketNow(check({ listings: [{ id: 'b', priceCents: 1040, dressed: false }, { id: 'a', priceCents: 1020, dressed: true }] }), NOW);
+    expect(now.lowest?.id).toBe('a');
+    expect(now.bids).toEqual({ known: true, topCents: 780 });
+    expect(now.lastSale?.at).toBe(ago(0));
+    expect(now.perWeek).toBeGreaterThan(19);
+  });
+
+  it('has no price to show when nothing is listed or sold', () => {
+    const now = marketNow(check({ listings: [], sales: [], days: [], bids: { known: false } }), NOW);
+    expect(now).toEqual({ lowest: undefined, bids: { known: false }, lastSale: undefined, perWeek: 0 });
+  });
+});
 
 describe('your record', () => {
   it('ranks many good flips above one lucky one', () => {

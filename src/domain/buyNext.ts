@@ -321,6 +321,24 @@ export function readDemand(check: MarketCheck, now: Date): Demand {
   };
 }
 
+/** The plain numbers behind a check, as CSFloat had them at `checkedAt`. */
+export interface MarketNow {
+  lowest?: MarketListing;
+  bids: MarketCheck['bids'];
+  lastSale?: MarketSale;
+  perWeek: number;
+}
+
+export function marketNow(check: MarketCheck, now: Date): MarketNow {
+  const first = <T>(list: T[], before: (a: T, b: T) => boolean) => list.reduce<T | undefined>((best, one) => (!best || before(one, best) ? one : best), undefined);
+  return {
+    lowest: first(check.listings, (a, b) => a.priceCents < b.priceCents),
+    bids: check.bids,
+    lastSale: first(check.sales, (a, b) => Date.parse(a.at) > Date.parse(b.at)),
+    perWeek: readDemand(check, now).perWeek,
+  };
+}
+
 function salesPerWeek(sales: MarketSale[], now: Date): number {
   if (sales.length < 2) return sales.length;
   const oldest = Math.min(...sales.map((sale) => Date.parse(sale.at)));

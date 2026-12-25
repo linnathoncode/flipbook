@@ -1,8 +1,9 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Journal } from '../../app/actions';
 import { journalHistory, nextToCheck } from '../../app/buyNext';
-import { buildIdeas, shortlist, usualPrices, type OrderIdea, type SnipeIdea } from '../../domain/buyNext';
+import { buildIdeas, marketNow, shortlist, usualPrices, type MarketCheck, type OrderIdea, type SnipeIdea } from '../../domain/buyNext';
 import { centsToDollars } from '../../domain/profit';
+import type { PriceQuote } from '../../domain/prices';
 import type { Item } from '../../domain/types';
 import { CSFLOAT_ORIGIN } from '../../io/csfloatSync';
 import { cautions, orderWhy, passWords, snipeWhy, STRENGTH } from '../buyNextWords';
@@ -19,6 +20,7 @@ const TARGETS = [0.05, 0.1, 0.15, 0.2] as const;
 /** Smaller gaps tend to be eaten by a week of trade hold. */
 const DEFAULT_TARGET = 0.1;
 const SHOWN = 10;
+const QUOTE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 interface Props {
   journal: Journal;
@@ -42,6 +44,9 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
   );
   const candidates = useMemo(() => shortlist(history, flips, { maxCents }), [history, flips, maxCents]);
   const upNext = useMemo(() => nextToCheck(candidates, new Map(checks.map((check) => [check.name, check])), now), [candidates, checks, now]);
+
+  const byName = useMemo(() => new Map(checks.map((check) => [check.name, check])), [checks]);
+  const marketOf = (name: string) => <MarketLine check={byName.get(name)} quote={journal.prices.get(name)} now={now} />;
 
   const newest = checks.reduce<string | undefined>((latest, { checkedAt }) => (!latest || checkedAt > latest ? checkedAt : latest), undefined);
   const busy = progress !== undefined || sync.syncState.kind === 'syncing' || sync.rowPricing || sync.pricing !== undefined;
@@ -81,12 +86,12 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
         )}
         {ideas.snipes.length > 0 && (
           <Section title="Snipe">
-            {ideas.snipes.slice(0, SHOWN).map((idea) => <SnipeRow key={`${idea.name} ${idea.listingId}`} idea={idea} />)}
+            {ideas.snipes.slice(0, SHOWN).map((idea) => <SnipeRow key={`${idea.name} ${idea.listingId}`} idea={idea} market={marketOf(idea.name)} />)}
           </Section>
         )}
         {ideas.orders.length > 0 && (
           <Section title="Put a buy order on">
-            {ideas.orders.slice(0, SHOWN).map((idea) => <OrderRow key={idea.name} idea={idea} />)}
+            {ideas.orders.slice(0, SHOWN).map((idea) => <OrderRow key={idea.name} idea={idea} market={marketOf(idea.name)} />)}
           </Section>
         )}
         {upNext.length > 0 ? (
@@ -94,8 +99,9 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
             <ul className="bn-list">
               {upNext.map(({ name, item, record }) => (
                 <li key={name}>
-                  <ItemName item={item} />
+                  <ItemName name={name} item={item} />
                   <span className="hint">{plural(record.count, 'flip')} · {formatPercent(record.roi * 100)}{record.medianDays !== undefined && ` · ${plural(Math.round(record.medianDays), 'day')}`}</span>
+                  {marketOf(name)}
                 </li>
               ))}
             </ul>
@@ -113,8 +119,9 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
             <ul className="bn-list">
               {ideas.passed.map(({ name, item, reason }) => (
                 <li key={name}>
-                  <ItemName item={item} />
+                  <ItemName name={name} item={item} />
                   <span className="hint">{passWords(reason)}</span>
+                  {marketOf(name)}
                 </li>
               ))}
             </ul>
@@ -125,23 +132,28 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
   );
 }
 
-function SnipeRow({ idea }: { idea: SnipeIdea }) {
+/** What's for sale of an item on CSFloat, cheapest first. */
+function searchUrl(name: string): string {
+  return `${CSFLOAT_ORIGIN}/search?${new URLSearchParams({ market_hash_name: name, sort_by: 'lowest_price', type: 'buy_now' })}`;
+}
+
+function SnipeRow({ idea, market }: { idea: SnipeIdea; market: ReactNode }) {
   return (
-    <IdeaRow idea={idea} priceLabel="Listed at" why={snipeWhy(idea)} href={`${CSFLOAT_ORIGIN}/item/${encodeURIComponent(idea.listingId)}`} action="Open listing"
+    <IdeaRow idea={idea} market={market} priceLabel="Listed at" why={snipeWhy(idea)} href={`${CSFLOAT_ORIGIN}/item/${encodeURIComponent(idea.listingId)}`} action="Open listing"
       sub={idea.floatValue === undefined ? undefined : `Float ${formatFloat(idea.floatValue)}`} />
   );
 }
 
-function OrderRow({ idea }: { idea: OrderIdea }) {
-  const search = new URLSearchParams({ market_hash_name: idea.name, sort_by: 'lowest_price', type: 'buy_now' });
+function OrderRow({ idea, market }: { idea: OrderIdea; market: ReactNode }) {
   return (
-    <IdeaRow idea={idea} priceLabel="Offer" why={orderWhy(idea)} href={`${CSFLOAT_ORIGIN}/search?${search}`} action="Open on CSFloat"
+    <IdeaRow idea={idea} market={market} priceLabel="Offer" why={orderWhy(idea)} href={searchUrl(idea.name)} action="Open on CSFloat"
       sub={idea.capCents > idea.priceCents ? `Up to ${formatMoney(centsToDollars(idea.capCents))}` : 'No higher'} />
   );
 }
 
 interface IdeaRowProps {
   idea: OrderIdea | SnipeIdea;
+  market: ReactNode;
   priceLabel: string;
   sub?: string;
   why: string;
@@ -149,22 +161,21 @@ interface IdeaRowProps {
   action: string;
 }
 
-function IdeaRow({ idea, priceLabel, sub, why, href, action }: IdeaRowProps) {
+function IdeaRow({ idea, market, priceLabel, sub, why, href, action }: IdeaRowProps) {
   const { label, hint } = STRENGTH[idea.strength];
   const [warning, ...more] = cautions(idea);
   const net = centsToDollars(idea.netCents);
   return (
     <article className="bn-idea">
-      <span className="tile" style={{ '--r': rarityColor(idea.item) ?? 'var(--rule)' } as CSSProperties} aria-hidden="true">
-        <SteamImage iconUrl={idea.item.iconUrl} width={128} height={96} />
-      </span>
-      <h3><ItemTitle item={idea.item} /> <span className={`bn-strength ${idea.strength}`} title={hint}>{label}</span></h3>
+      <TileLink item={idea.item} href={href} />
+      <h3><a className="nm-link" href={href} target="_blank" rel="noreferrer"><ItemTitle item={idea.item} /></a> <span className={`bn-strength ${idea.strength}`} title={hint}>{label}</span></h3>
       <dl className="bn-figures">
         <div><dt>{priceLabel}</dt><dd className="bn-price">{formatMoney(centsToDollars(idea.priceCents))}</dd><dd className="bn-sub">{sub}</dd></div>
         <div><dt>Sells for</dt><dd>{formatMoney(centsToDollars(idea.resaleCents))}</dd><dd className="bn-sub">before the fee</dd></div>
         <div><dt>You'd keep</dt><dd className={signClass(net)}>{formatSignedMoney(net)}</dd><dd className="bn-sub">{formatPercent(idea.roi * 100)}</dd></div>
       </dl>
       <div className="bn-why">
+        {market}
         {warning && <p className="bn-caution">{warning}</p>}
         <details>
           <summary>Why</summary>
@@ -173,6 +184,26 @@ function IdeaRow({ idea, priceLabel, sub, why, href, action }: IdeaRowProps) {
         <a className="market-link" href={href} target="_blank" rel="noreferrer" aria-label={`${action}: ${idea.name} (opens in a new tab)`}>{action} <span aria-hidden="true">↗</span></a>
       </div>
     </article>
+  );
+}
+
+/** What CSFloat had at the last check. Items not checked yet show the journal's own price, if it has a recent one. */
+function MarketLine({ check, quote, now }: { check?: MarketCheck; quote?: PriceQuote; now: Date }) {
+  const money = (cents: number) => <b>{formatMoney(centsToDollars(cents))}</b>;
+  if (!check) {
+    if (quote?.priceCents === undefined || now.getTime() - Date.parse(quote.fetchedAt) > QUOTE_MAX_AGE_MS) return null;
+    return <p className="bn-market"><span>Lowest {money(quote.priceCents)}</span><span>{formatTimeAgo(quote.fetchedAt)}</span></p>;
+  }
+  const { lowest, bids, lastSale, perWeek } = marketNow(check, now);
+  return (
+    <p className="bn-market" title={`Checked ${formatTimeAgo(check.checkedAt)}`}>
+      <span>Lowest {lowest
+        ? <a className="nm-link" href={`${CSFLOAT_ORIGIN}/item/${encodeURIComponent(lowest.id)}`} target="_blank" rel="noreferrer">{money(lowest.priceCents)}</a>
+        : 'none listed'}</span>
+      <span>Top order {!bids.known ? 'unknown' : bids.topCents === undefined ? 'none' : money(bids.topCents)}</span>
+      {lastSale && <span>Last sale {money(lastSale.priceCents)}, {formatTimeAgo(lastSale.at)}</span>}
+      <span>{Math.round(perWeek) || 'Under 1'} sold a week</span>
+    </p>
   );
 }
 
@@ -190,11 +221,21 @@ function ItemTitle({ item }: { item: Item }) {
   return <>{title.name}{title.detail && <> <span className="wear">{title.detail}</span></>}</>;
 }
 
-function ItemName({ item }: { item: Item }) {
+/** The picture opens the same page as the name beside it, so only the name is announced and tabbed to. */
+function TileLink({ item, href }: { item: Item; href: string }) {
+  return (
+    <a className="tile" style={{ '--r': rarityColor(item) ?? 'var(--rule)' } as CSSProperties} href={href} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden="true">
+      <SteamImage iconUrl={item.iconUrl} width={128} height={96} />
+    </a>
+  );
+}
+
+function ItemName({ name, item }: { name: string; item: Item }) {
+  const href = searchUrl(name);
   return (
     <span className="itm">
-      <span className="rar" style={{ '--r': rarityColor(item) ?? 'var(--rule)' } as CSSProperties} aria-hidden="true" />
-      <span className="nm"><ItemTitle item={item} /></span>
+      <TileLink item={item} href={href} />
+      <a className="nm nm-link" href={href} target="_blank" rel="noreferrer" aria-label={`View CSFloat listings for ${name} (opens in a new tab)`}><ItemTitle item={item} /></a>
     </span>
   );
 }

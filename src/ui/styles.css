@@ -3698,6 +3698,30 @@ a.market-link:active {
   line-height: 1.45;
 }
 
+.bn-market {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bn-why .bn-market {
+  max-width: none;
+  font-size: 12px;
+}
+
+.bn-market b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.bn-list .bn-market {
+  grid-column: 1 / -1;
+}
+
 .bn-why .bn-caution {
   color: var(--signal);
 }
@@ -3790,14 +3814,15 @@ a.market-link:active {
 .bn-list li {
   display: grid;
   grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
-  align-items: baseline;
+  align-items: center;
   gap: 2px 16px;
   padding: 7px 0;
   border-top: 1px solid var(--rule);
 }
 
-.bn-list .rar {
-  align-self: center;
+.bn-list .tile {
+  width: 48px;
+  height: 36px;
 }
 
 .bn-passed {
