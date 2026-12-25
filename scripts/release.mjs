@@ -20,6 +20,10 @@ execSync('npm run build', { stdio: 'inherit' });
 const built = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));
 if (built.version !== version) throw new Error(`dist/manifest.json says ${built.version}, package.json says ${version}`);
 
+// The key pins the ID of an unpacked copy. The store gives its own and refuses an upload that has one.
+const { key: _key, ...storeManifest } = built;
+const contents = (path) => (path === join(DIST, 'manifest.json') ? Buffer.from(`${JSON.stringify(storeManifest, null, 2)}\n`) : readFileSync(path));
+
 const files = (function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -29,7 +33,7 @@ const files = (function walk(dir) {
 
 const zipPath = join(OUT_DIR, `flipbook-${version}.zip`);
 mkdirSync(OUT_DIR, { recursive: true });
-writeFileSync(zipPath, zip(files.map((path) => ({ name: relative(DIST, path).split(sep).join('/'), data: readFileSync(path) }))));
+writeFileSync(zipPath, zip(files.map((path) => ({ name: relative(DIST, path).split(sep).join('/'), data: contents(path) }))));
 console.log(`\n${zipPath}: ${files.length} files. Tag this commit v${version} once it's uploaded.`);
 
 /** A plain zip archive: deflated entries, a central directory, no extras. */
