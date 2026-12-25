@@ -144,12 +144,12 @@ export async function priceItemFromCsfloat(item: Item | string): Promise<PriceQu
 }
 
 /** CSFloat said slow down: no price requests until RATE_LIMIT_PAUSE_MS from now. */
-async function pausePrices(): Promise<'rateLimited'> {
+export async function pausePrices(): Promise<'rateLimited'> {
   await updateSettings({ pricesPausedUntil: new Date(Date.now() + RATE_LIMIT_PAUSE_MS).toISOString() });
   return 'rateLimited';
 }
 
-function pricesPaused({ pricesPausedUntil }: { pricesPausedUntil?: string }, now: Date): boolean {
+export function pricesPaused({ pricesPausedUntil }: { pricesPausedUntil?: string }, now: Date): boolean {
   return pricesPausedUntil !== undefined && Date.parse(pricesPausedUntil) > now.getTime();
 }
 

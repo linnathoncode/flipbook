@@ -26,6 +26,10 @@ Keeps long-term holds out of your Flips totals and shows what they're worth now 
 
 Shows where your money is tied up and what flips best, by price, wear, type, float, collection and hold time.
 
+### Buy next
+
+Recommends items to put buy orders on or to snipe, with a price and the reason for each. It starts from what you've flipped well, counting few or old flips for less, then checks what copies really sold for on CSFloat, what buyers offer, and whether the price is falling. Prices are only checked when you press **Check prices**, and you place the orders yourself.
+
 ### Android
 
 <img src="docs/android-dark.png" alt="flipbook on Android, showing the Flips sheet with sample data" width="300" />

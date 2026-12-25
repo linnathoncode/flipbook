@@ -1,5 +1,6 @@
 import { autoBackup } from '../app/autoBackup';
-import { announceJournalUpdated, announcePricing, handleBackupRetries, handleFloatCurveRequests, handleItemPriceRequests, handleSyncRequests } from '../app/messages';
+import { announceJournalUpdated, announceMarketChecking, announcePricing, handleBackupRetries, handleFloatCurveRequests, handleItemPriceRequests, handleMarketCheckRequests, handleSyncRequests } from '../app/messages';
+import { checkMarket } from '../app/buyNext';
 import { fetchFloatCurveFromCsfloat, isSyncStale, priceItemFromCsfloat, syncFromCsfloat, type SyncOptions, type SyncOutcome } from '../app/sync';
 import { CSFLOAT_ORIGIN } from '../io/csfloatSync';
 import { downloadsFolder } from './downloads';
@@ -49,6 +50,7 @@ handleSyncRequests(sync);
 handleBackupRetries(() => backUp(true));
 handleItemPriceRequests((name) => queueMarketWork(() => priceItemFromCsfloat(name)));
 handleFloatCurveRequests((item, options) => queueMarketWork(() => fetchFloatCurveFromCsfloat(item, options)));
+handleMarketCheckRequests((options) => queueMarketWork(() => checkMarket(options, announceMarketChecking)));
 
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: SYNC_INTERVAL_MINUTES });

@@ -4,6 +4,7 @@ const icons = {
   chevronDown: <path d="m5 8 5 5 5-5"/>,
   review: (<><path d="M15.7 9a5.8 5.8 0 1 0-3 5.1L16.3 17"/><path d="M10 6.6v3.3m0 2.3h.01"/></>),
   analytics: (<><path d="M4 4v12h12M8 12v-2m4 2V7m4 5V4"/></>),
+  buyNext: (<><circle cx="10" cy="10" r="5.4"/><path d="M10 2.4v3.4m0 8.4v3.4M2.4 10h3.4m8.4 0h3.4"/></>),
   search: (<><circle cx="8.7" cy="8.7" r="4.6"/><path d="m12.3 12.3 3.5 3.5"/></>),
   sun: (<><circle cx="10" cy="10" r="3.3"/><path d="M10 2.3v1.2m0 13v1.2M2.3 10h1.2m13 0h1.2M4.6 4.6l.9.9m9 9 .9.9m0-10.8-.9.9m-9 9-.9.9"/></>),
   moon: (<><path d="M16.7 12.2a6.8 6.8 0 0 1-8.9-8.9 6.9 6.9 0 1 0 8.9 8.9Z"/></>),

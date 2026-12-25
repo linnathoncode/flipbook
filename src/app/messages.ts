@@ -1,4 +1,5 @@
 import { errorText, type FloatCurveOutcome, type PricingProgress, type SyncOptions, type SyncOutcome } from './sync';
+import type { MarketCheckOptions, MarketCheckOutcome } from './buyNext';
 import type { PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
 
@@ -9,6 +10,8 @@ const PRICING = 'flipbook/pricing';
 const ITEM_PRICE_REQUEST = 'flipbook/item-price';
 const BACKUP_RETRY = 'flipbook/backup-retry';
 const FLOAT_CURVE_REQUEST = 'flipbook/float-curve';
+const MARKET_CHECK_REQUEST = 'flipbook/market-check';
+const MARKET_CHECKING = 'flipbook/market-checking';
 
 interface SyncRequest extends SyncOptions {
   type: typeof SYNC_REQUEST;
@@ -89,6 +92,32 @@ export function handleFloatCurveRequests(
   );
 }
 
+type MarketCheckReply = { ok: true; outcome: MarketCheckOutcome } | { ok: false; error: string };
+
+export async function requestMarketCheck(options: MarketCheckOptions): Promise<MarketCheckOutcome> {
+  const reply = (await chrome.runtime.sendMessage({ type: MARKET_CHECK_REQUEST, ...options })) as MarketCheckReply;
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.outcome;
+}
+
+export function handleMarketCheckRequests(check: (options: MarketCheckOptions) => Promise<MarketCheckOutcome>): void {
+  chrome.runtime.onMessage.addListener((message: Message & Partial<MarketCheckOptions>, _sender, reply: (response: MarketCheckReply) => void) => {
+    if (message.type !== MARKET_CHECK_REQUEST || !Number.isFinite(message.target) || !Number.isFinite(message.maxCents)) return false;
+    check({ target: message.target!, maxCents: message.maxCents! })
+      .then((outcome) => reply({ ok: true, outcome }))
+      .catch((cause: unknown) => reply({ ok: false, error: errorText(cause) }));
+    return true;
+  });
+}
+
+export function announceMarketChecking(progress: PricingProgress): void {
+  chrome.runtime.sendMessage({ type: MARKET_CHECKING, ...progress }).catch(() => undefined);
+}
+
+export function onMarketChecking(listener: (progress: PricingProgress) => void): () => void {
+  return listenForProgress(MARKET_CHECKING, listener);
+}
+
 export function announceJournalUpdated(): void {
   // With the dashboard closed nobody is listening; that's expected.
   chrome.runtime.sendMessage({ type: JOURNAL_UPDATED }).catch(() => undefined);
@@ -108,8 +137,12 @@ export function announcePricing(progress: PricingProgress): void {
 }
 
 export function onPricing(listener: (progress: PricingProgress) => void): () => void {
+  return listenForProgress(PRICING, listener);
+}
+
+function listenForProgress(type: string, listener: (progress: PricingProgress) => void): () => void {
   const handler = (message: Message & Partial<PricingProgress>) => {
-    if (message.type === PRICING && message.done !== undefined && message.total !== undefined) {
+    if (message.type === type && message.done !== undefined && message.total !== undefined) {
       listener({ done: message.done, total: message.total });
     }
   };
