@@ -9,6 +9,7 @@ const PERCENT = 100;
 
 export type WideLayout = 'adaptive' | 'centered';
 import { BackupControls } from './BackupControls';
+import { AutoBackupStatus, CopyList, useSavedCopies } from './SavedCopies';
 
 interface Props {
   wideLayout: WideLayout;
@@ -28,6 +29,11 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
     if (Number.isFinite(percent) && percent >= 0) void updateFeeRate(percent / PERCENT).then(onChange);
   };
   const phone = document.documentElement.dataset.mobile !== undefined;
+  const copies = useSavedCopies();
+  const onJournalReplaced = () => {
+    onChange();
+    void copies.reload();
+  };
   const folderName = (id: string) => folders.find((folder) => folder.id === id)?.name ?? 'a deleted folder';
 
   return (
@@ -62,7 +68,7 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
         )}
         <Row title="Seller fee" hint="Taken off every sale. CSFloat charges 2% today; its terms allow up to 5%.">
           <label className="fee">
-            <input className="search" type="number" min={0} max={50} step={0.1} defaultValue={+(feeRate * PERCENT).toFixed(2)} onBlur={onFeeChange} aria-label="Seller fee in percent" />
+            <input className="search" type="number" min={0} max={50} step={0.1} key={feeRate} defaultValue={+(feeRate * PERCENT).toFixed(2)} onBlur={onFeeChange} aria-label="Seller fee in percent" />
             <span>%</span>
           </label>
         </Row>
@@ -96,7 +102,16 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
           )}
         </Row>
         <Row title="Backup" hint="One file with your trades, folders, rules, hand-made matches and seller fee, for moving to another device. Importing adds to what is here.">
-          <BackupControls onChange={onChange} />
+          <BackupControls onChange={onJournalReplaced} />
+        </Row>
+        <Row
+          title="Automatic backups"
+          hint={`At most once a day, when something changed, flipbook saves a backup file to "flipbook backups" in your ${phone ? "phone's Download folder" : 'download folder'} and keeps the last few. The files stay if you ${phone ? 'uninstall the app' : 'remove the extension'}; use Import backup to read one back.`}
+        >
+          <AutoBackupStatus saved={copies.saved} onRetried={copies.reload} />
+        </Row>
+        <Row title="Restore a copy" hint={`Puts the whole journal back to an earlier day, or to just before an import. These copies are kept ${phone ? 'on this phone' : 'in this browser'} and are deleted with flipbook.`}>
+          <CopyList saved={copies.saved} error={copies.error} blocked={sync.syncState.kind === 'syncing'} onRestored={onJournalReplaced} />
         </Row>
         <Row title="Version" hint={phone ? 'Installing a newer APK over this one keeps your journal.' : 'Updates from the Chrome Web Store install on their own and keep your journal.'}>
           <span className="count">{__APP_VERSION__}</span>

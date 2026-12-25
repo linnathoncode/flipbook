@@ -34,7 +34,7 @@ export function BackupControls({ onChange }: { onChange: () => void }) {
 
   return (
     <>
-      <button className="btn" onClick={download}>Download backup</button>{' '}
+      <button className="btn" onClick={download}>Download backup</button>
       <button className="btn" onClick={() => file.current?.click()}>Import backup</button>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={restore} />
       {status && <p className="hint" role="status">{status}</p>}

@@ -36,9 +36,17 @@ The same journal, laid out for a phone.
 
 flipbook reads your trades through your own CSFloat login: the tab you have open in Chrome, or a sign-in inside the Android app. It only reads, never asks for an API key, and keeps your journal on your device.
 
-> Removing the extension or the app deletes its journal. To keep it, use **Settings → Download backup** first.
+Trades sync on every device, but folders, rules, hand-made matches and your seller fee don't. To copy those over, use **Settings → Download backup** on one device and **Import backup** on the other.
 
-Trades sync on every device, but folders, rules and hand-made matches don't. To copy those over, download a backup in Settings on one device and import it on the other.
+## Backups
+
+At most once a day, when something changed, flipbook saves a backup file to a `flipbook backups` folder in your downloads (on Android, in the phone's Download folder). It keeps the last five and only ever deletes files it wrote itself. A nearly empty journal never replaces a fuller backup.
+
+> Removing the extension or the app deletes its journal, but not these files. To get everything back, install flipbook again and use **Settings → Import backup**.
+
+Today's changes may not be in the newest file yet, so use **Download backup** before you remove flipbook on purpose. **Settings → Restore a copy** puts the journal back to an earlier day, or to how it was before an import.
+
+If your browser asks where to save each file, it may ask for these too.
 
 ## Install in Chrome
 

@@ -3284,7 +3284,15 @@ a.market-link:active {
 
 .settings-action {
   display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-action > p {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .fee {
@@ -3351,6 +3359,25 @@ a.market-link:active {
   justify-content: space-between;
   gap: 8px;
   padding: 4px 0;
+}
+
+.copies {
+  width: 100%;
+}
+
+.copy-contents {
+  display: block;
+}
+
+.backup-status {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.backup-status .sync-error {
+  color: var(--neg);
+  font-size: 12px;
 }
 
 @media (min-width: 961px) {
