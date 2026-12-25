@@ -1,5 +1,5 @@
 import { buildJournalView } from '../src/domain/journal';
-import { EMPTY_FILTER, filterRows, pickResult, sectionRows, sortRows, toggleExcludedKind, toggleExcludedResult, toggleKind, totalRows, type SheetRow } from '../src/domain/listFilters';
+import { EMPTY_FILTER, filterRows, pickResult, sectionRows, selectionProfit, sortRows, toggleExcludedKind, toggleExcludedResult, toggleKind, totalRows, type SheetRow } from '../src/domain/listFilters';
 import { formatTimeLeft, formatTimeLeftLong } from '../src/ui/format';
 import { skin, sticker, trade } from './builders';
 
@@ -115,6 +115,29 @@ describe('totalRows', () => {
   it('leaves totals blank when nothing has that figure', () => {
     const { open } = rowsFor();
     expect(totalRows([open])).toMatchObject({ sell: undefined, net: undefined, weightedPercent: undefined });
+  });
+});
+
+describe('selectionProfit', () => {
+  it('adds up what the closed flips made and says how many rows are left out', () => {
+    const { win, loss, open, orphan } = rowsFor();
+    const profit = selectionProfit([win, loss, open, orphan]);
+    expect(profit).toMatchObject({ net: win.net! + loss.net!, nowNet: undefined, uncounted: 2 });
+    expect(profit.percent).toBeCloseTo(20);
+    expect(selectionProfit([win]).uncounted).toBe(0);
+  });
+
+  it('has no figure, not zero, when nothing has a profit yet', () => {
+    const { open, orphan } = rowsFor();
+    expect(selectionProfit([open, orphan])).toEqual({ net: undefined, percent: undefined, nowNet: undefined, nowPercent: undefined, uncounted: 2 });
+  });
+
+  it('keeps an estimate for held items apart from profit already made', () => {
+    const { win, open } = rowsFor();
+    const priced: SheetRow = { ...open, quote: { price: 1, fetchedAt: NOW.toISOString(), net: 0.48, percent: 96 } };
+    const profit = selectionProfit([win, priced, open]);
+    expect(profit).toMatchObject({ net: 5, nowNet: 0.48, uncounted: 1 });
+    expect(profit.nowPercent).toBeCloseTo(96);
   });
 });
 

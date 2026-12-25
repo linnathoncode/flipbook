@@ -8,8 +8,8 @@ import {
   ITEM_CATEGORIES, ITEM_EXTRAS, pickResult,
   RARITY_LABEL, RARITY_TIER_COLOR, RARITY_TIERS, toggleCategory, toggleExcludedCategory, toggleExcludedExtra,
   toggleExcludedKind, toggleExcludedRarity, toggleExcludedResult, toggleExcludedWear, toggleExtra, toggleKind,
-  toggleRarity, toggleWear, totalRows, WEAR_COLOR, WEAR_SHORT, WEAR_TIERS,
-  type ListFilter, type ResultFilter, type SheetRow, type Sort,
+  selectionProfit, toggleRarity, toggleWear, totalRows, WEAR_COLOR, WEAR_SHORT, WEAR_TIERS,
+  type ListFilter, type ResultFilter, type SelectionProfit, type SheetRow, type Sort,
 } from '../../domain/listFilters';
 import { formatMoney, formatPercent, formatSignedMoney, formatTimeAgo, plural } from '../format';
 import type { Selection } from '../useSelection';
@@ -18,7 +18,7 @@ import { Icon } from './Icon';
 import { PageTurner } from './PageTurner';
 import { RollingNumber } from './RollingNumber';
 import { SheetTable, TradeInspector, type FlipPricing, type RowDetail } from './SheetTable';
-import { Kpi } from './shared';
+import { Kpi, signClass } from './shared';
 import { TitleBar, type SyncProps } from './TitleBar';
 
 export const PAGE_SIZES = [25, 50, 100, 'all'] as const;
@@ -189,7 +189,7 @@ export function SheetScreen({
         )}
       </header>
       {selection.count > 0 ? (
-        <SelectionBar count={selection.count} onMoveMenu={onMoveMenu} moveMenuOpen={moveMenuOpen} onClear={selection.clear} />
+        <SelectionBar count={selection.count} profit={selectionProfit(rows.filter((row) => selection.has(row.key)))} onMoveMenu={onMoveMenu} moveMenuOpen={moveMenuOpen} onClear={selection.clear} />
       ) : (
         <Toolbar view={view} shown={shown.length} total={scopedRows.length} holds={holds} hasSales={hasSales} filtersTrigger={filtersTrigger}
           inspectorId={showInspector ? detailsId : undefined} filtersVisible={view.filtersOpen} onFilters={showFilters} />
@@ -530,18 +530,40 @@ function Toolbar({ view, shown, total, holds, hasSales, inspectorId, filtersTrig
 
 interface SelectionBarProps {
   count: number;
+  profit: SelectionProfit;
   onMoveMenu: (trigger: HTMLButtonElement) => void;
   moveMenuOpen: boolean;
   onClear: () => void;
 }
 
-function SelectionBar({ count, onMoveMenu, moveMenuOpen, onClear }: SelectionBarProps) {
+function SelectionBar({ count, profit, onMoveMenu, moveMenuOpen, onClear }: SelectionBarProps) {
   return (
     <div className="toolbar selbar" role="region" aria-label="Selected rows">
       <strong>{count} selected</strong>
+      <div className="sel-profit">
+        {profit.net !== undefined && <SelectionFigure label="Net profit" net={profit.net} percent={profit.percent} />}
+        {profit.nowNet !== undefined && <SelectionFigure label="If sold now" net={profit.nowNet} percent={profit.nowPercent} estimate />}
+        {profit.uncounted > 0 && (
+          <span className="hint" title="Not sold yet, or sold with no buy on record">
+            {profit.net === undefined && profit.nowNet === undefined ? 'No profit yet' : `${profit.uncounted} with no profit yet`}
+          </span>
+        )}
+      </div>
       <button className="btn pri" aria-haspopup="menu" aria-expanded={moveMenuOpen} onClick={(event) => onMoveMenu(event.currentTarget)}>Move to <span aria-hidden="true">▾</span></button>
       <button className="btn ghost" onClick={onClear}>Clear selection</button>
     </div>
+  );
+}
+
+function SelectionFigure({ label, net, percent, estimate = false }: { label: string; net: number; percent?: number; estimate?: boolean }) {
+  return (
+    <span>
+      <span className="hint">{label}</span>{' '}
+      <span className={`pl ${estimate ? 'est ' : ''}${signClass(net)}`}>
+        <RollingNumber value={net} text={formatSignedMoney(net)} zero="+$0.00" />
+        {percent !== undefined && ` (${formatPercent(percent)})`}
+      </span>
+    </span>
   );
 }
 
