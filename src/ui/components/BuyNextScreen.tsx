@@ -5,7 +5,7 @@ import { buildIdeas, shortlist, usualPrices, type OrderIdea, type SnipeIdea } fr
 import { centsToDollars } from '../../domain/profit';
 import type { Item } from '../../domain/types';
 import { CSFLOAT_ORIGIN } from '../../io/csfloatSync';
-import { cautions, orderWhy, passWords, recordWords, snipeWhy, STRENGTH } from '../buyNextWords';
+import { cautions, orderWhy, passWords, snipeWhy, STRENGTH } from '../buyNextWords';
 import { formatFloat, formatMoney, formatPercent, formatSignedMoney, formatTimeAgo, plural } from '../format';
 import { rarityColor } from '../rarity';
 import type { BuyNextState } from '../useBuyNext';
@@ -70,44 +70,38 @@ export function BuyNextScreen({ journal, sync, market }: Props) {
             <span className="bn-status neg" role="alert">{error}</span>
           ) : (
             <span className="bn-status" role="status">
-              {note ?? (newest ? `Checked ${formatTimeAgo(newest)}. Another check looks at the next items down.` : 'Takes about a minute.')}
+              {note ?? (newest ? `Checked ${formatTimeAgo(newest)}` : 'Takes about a minute.')}
             </span>
           )}
         </div>
       </header>
       <div className="page buy-next">
-        {checks.length === 0 && (
-          <p className="note flush">
-            flipbook starts from what you've flipped well, then asks CSFloat what each one really sells for and what buyers offer.
-            It also looks through the biggest discounts in your price range. It only recommends; you place the orders.
-          </p>
-        )}
         {nothing && !progress && (
           <p className="note flush">Nothing clears {Math.round(target * 100)}% right now. Try a lower aim, or check again later.</p>
         )}
         {ideas.snipes.length > 0 && (
-          <Section title="Snipe" hint="On sale for less than close copies sold for. These go fast.">
+          <Section title="Snipe">
             {ideas.snipes.slice(0, SHOWN).map((idea) => <SnipeRow key={`${idea.name} ${idea.listingId}`} idea={idea} />)}
           </Section>
         )}
         {ideas.orders.length > 0 && (
-          <Section title="Put a buy order on" hint="Cheaper, but you wait, and the seller picks the copy. Priced for an ordinary one.">
+          <Section title="Put a buy order on">
             {ideas.orders.slice(0, SHOWN).map((idea) => <OrderRow key={idea.name} idea={idea} />)}
           </Section>
         )}
         {upNext.length > 0 ? (
-          <Section title={checks.length ? 'Next to check' : 'Worth checking'} hint="Your flips with the best return for the time they took. Few flips count for less, old ones too.">
+          <Section title={checks.length ? 'Next to check' : 'Worth checking'}>
             <ul className="bn-list">
               {upNext.map(({ name, item, record }) => (
                 <li key={name}>
                   <ItemName item={item} />
-                  <span className="hint">Flipped {recordWords(record)}{record.medianDays !== undefined && `, usually sold after ${plural(Math.round(record.medianDays), 'day')}`}</span>
+                  <span className="hint">{plural(record.count, 'flip')} · {formatPercent(record.roi * 100)}{record.medianDays !== undefined && ` · ${plural(Math.round(record.medianDays), 'day')}`}</span>
                 </li>
               ))}
             </ul>
           </Section>
         ) : candidates.length === 0 && (
-          <Section title="Worth checking" hint="">
+          <Section title="Worth checking">
             <p className="note flush">
               {history.flips === 0 ? 'No finished flips yet, so a check goes by CSFloat alone.' : 'None of your flips under this price have made money yet, so a check goes by CSFloat alone.'}
             </p>
@@ -157,7 +151,7 @@ interface IdeaRowProps {
 
 function IdeaRow({ idea, priceLabel, sub, why, href, action }: IdeaRowProps) {
   const { label, hint } = STRENGTH[idea.strength];
-  const warnings = cautions(idea);
+  const [warning, ...more] = cautions(idea);
   const net = centsToDollars(idea.netCents);
   return (
     <article className="bn-idea">
@@ -171,19 +165,21 @@ function IdeaRow({ idea, priceLabel, sub, why, href, action }: IdeaRowProps) {
         <div><dt>You'd keep</dt><dd className={signClass(net)}>{formatSignedMoney(net)}</dd><dd className="bn-sub">{formatPercent(idea.roi * 100)}</dd></div>
       </dl>
       <div className="bn-why">
-        <p>{why}</p>
-        {warnings.length > 0 && <p className="bn-caution">{warnings.join(' ')}</p>}
+        {warning && <p className="bn-caution">{warning}</p>}
+        <details>
+          <summary>Why</summary>
+          <p>{[why, ...more].join(' ')}</p>
+        </details>
         <a className="market-link" href={href} target="_blank" rel="noreferrer" aria-label={`${action}: ${idea.name} (opens in a new tab)`}>{action} <span aria-hidden="true">↗</span></a>
       </div>
     </article>
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="card">
       <h2>{title}</h2>
-      {hint && <p className="note">{hint}</p>}
       {children}
     </section>
   );

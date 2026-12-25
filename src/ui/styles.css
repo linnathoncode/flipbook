@@ -3702,6 +3702,17 @@ a.market-link:active {
   color: var(--signal);
 }
 
+.bn-why summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bn-why details[open] {
+  margin-bottom: 4px;
+}
+
 .bn-why .market-link {
   color: var(--ink);
   font-size: 12px;
