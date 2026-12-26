@@ -91,9 +91,7 @@ npm install
 npm run build
 ```
 
-Then click the reload arrow on flipbook in `chrome://extensions`. The extension's ID is fixed, so you can also move the folder and load it from its new place. For Android, build the APK again on the same computer and install it over the old one. Your journal is kept either way.
-
-**From a build made before the ID was fixed:** the new build is a separate extension with an empty journal, and rebuilding or reloading the old one can leave its journal out of reach. Before you update, use **Download backup** in the old one. Then build into another folder, load that next to the old one, use **Import backup**, and remove the old one once everything is there.
+Then click the reload arrow on flipbook in `chrome://extensions`. For Android, build the APK again on the same computer and install it over the old one. Your journal is kept either way.
 
 ## Credits
 
