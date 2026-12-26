@@ -8,7 +8,6 @@ const SYNC_REQUEST = 'flipbook/sync';
 const JOURNAL_UPDATED = 'flipbook/journal-updated';
 const PRICING = 'flipbook/pricing';
 const ITEM_PRICE_REQUEST = 'flipbook/item-price';
-const BACKUP_RETRY = 'flipbook/backup-retry';
 const FLOAT_CURVE_REQUEST = 'flipbook/float-curve';
 const MARKET_CHECK_REQUEST = 'flipbook/market-check';
 const MARKET_CHECKING = 'flipbook/market-checking';
@@ -40,18 +39,8 @@ export function handleSyncRequests(sync: (options: SyncOptions) => Promise<SyncO
   });
 }
 
-/** Tries a failed automatic backup again. How it went is stored with the copies. */
-export async function retryAutoBackup(): Promise<void> {
-  await chrome.runtime.sendMessage({ type: BACKUP_RETRY });
-}
-
-export function handleBackupRetries(retry: () => Promise<void>): void {
-  chrome.runtime.onMessage.addListener((message: Message, _sender, reply: () => void) => {
-    if (message.type !== BACKUP_RETRY) return false;
-    void retry().finally(() => reply());
-    return true;
-  });
-}
+/** Only the phone app backs up by itself, and its stand-in for this file has the retry. In a browser each file can open a Save As window. */
+export const retryAutoBackup: (() => Promise<void>) | undefined = undefined;
 
 export async function requestItemPrice(item: Item): Promise<PriceQuote> {
   const reply = (await chrome.runtime.sendMessage({ type: ITEM_PRICE_REQUEST, item })) as PriceReply;

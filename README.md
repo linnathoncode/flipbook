@@ -44,11 +44,13 @@ Trades sync on every device, but folders, rules, hand-made matches and your sell
 
 ## Backups
 
-At most once a day, when something changed, flipbook saves a backup file to a `flipbook backups` folder in your downloads (on Android, in the phone's Download folder). It keeps the last five and only ever deletes files it wrote itself. A nearly empty journal never replaces a fuller backup.
+In the browser, nothing is backed up by itself: use **Settings → Download backup** now and then.
 
-> Removing the extension or the app deletes its journal, but not these files. To get everything back, install flipbook again and use **Settings → Import backup**.
+On Android, at most once a day when something changed, flipbook saves a backup file to a `flipbook backups` folder in the phone's Download folder. It keeps the last five and only ever deletes files it wrote itself. A nearly empty journal never replaces a fuller backup.
 
-Today's changes may not be in the newest file yet, so use **Download backup** before you remove flipbook on purpose. **Settings → Restore a copy** puts the journal back to an earlier day, or to how it was before an import.
+> Removing the extension or the app deletes its journal, but not your backup files. To get everything back, install flipbook again and use **Settings → Import backup**.
+
+Use **Download backup** before you remove flipbook on purpose. **Settings → Restore a copy** puts the journal back to how it was before an import, or on Android also to an earlier day.
 
 If your browser asks where to save each file, it may ask for these too.
 
