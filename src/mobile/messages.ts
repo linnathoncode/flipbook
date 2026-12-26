@@ -3,6 +3,7 @@
  * so the dashboard runs the same sync itself, one piece of market work at a time.
  */
 import { autoBackup } from '../app/autoBackup';
+import { checkMarket, type MarketCheckOptions, type MarketCheckOutcome } from '../app/buyNext';
 import {
   fetchFloatCurveFromCsfloat,
   priceItemFromCsfloat,
@@ -16,12 +17,13 @@ import { updateSettings } from '../io/journalStore';
 import type { PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
 import { isSignedIn, phoneFolder, showLogin } from './csfloatTab';
-import { clearSample } from './sample';
+import { clearSample, usingSample } from './sample';
 
 const SIGNED_OUT = 'Not signed in to CSFloat.';
 
 const journalListeners = new Set<() => void>();
 const pricingListeners = new Set<(progress: PricingProgress) => void>();
+const checkingListeners = new Set<(progress: PricingProgress) => void>();
 
 let marketWork: Promise<unknown> = Promise.resolve();
 let runningSync: Promise<SyncOutcome> | undefined;
@@ -75,6 +77,20 @@ export function requestFloatCurve(
   options: { openTabIfNeeded?: boolean; force?: boolean } = {},
 ): Promise<FloatCurveOutcome> {
   return queueMarketWork(() => fetchFloatCurveFromCsfloat(item, options));
+}
+
+/** Sample rows aren't trades, so looking around with them never asks CSFloat about anything. */
+export function requestMarketCheck(options: MarketCheckOptions): Promise<MarketCheckOutcome> {
+  return queueMarketWork(async () => {
+    if (usingSample()) throw new Error('These are samples. Sync your own trades first, then check prices.');
+    await signInIfNeeded();
+    return checkMarket(options, (progress) => checkingListeners.forEach((listener) => listener(progress)));
+  });
+}
+
+export function onMarketChecking(listener: (progress: PricingProgress) => void): () => void {
+  checkingListeners.add(listener);
+  return () => checkingListeners.delete(listener);
 }
 
 export function onJournalUpdated(listener: () => void): () => void {

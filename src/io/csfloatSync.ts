@@ -36,6 +36,12 @@ export interface CsfloatSession {
   /** Buy-now listings scoped to a float range, for estimating peer prices on extreme floats. */
   floatListings?(name: string, range: { min?: number; max?: number }): Promise<CheapestListing>;
   matchingBuyOrders(item: Item, listingId?: string): Promise<CheapestListing>;
+  /** Buy-now listings with the biggest discount on CSFloat's own estimate, in a price range. */
+  biggestDiscounts(minCents: number, maxCents: number): Promise<CheapestListing>;
+  /** The latest sales of an item (CSFloat gives 40), each with its float. */
+  recentSales(name: string): Promise<CheapestListing>;
+  /** Sales count and average price per day. */
+  dailySales(name: string): Promise<CheapestListing>;
 }
 
 /** CSFloat's raw answer, or that it asked us to slow down, or that this one request failed. */
@@ -88,6 +94,9 @@ export async function withCsfloatSession<T>(
         await new Promise((resolve) => setTimeout(resolve, PRICE_REQUEST_GAP_MS));
         return run(fetchMatchingBuyOrdersInPage, [item, undefined, answer.body]);
       },
+      biggestDiscounts: (minCents, maxCents) => run(fetchBiggestDiscountsInPage, [minCents, maxCents]),
+      recentSales: (name) => run(fetchSalesHistoryInPage, [name, 'sales']),
+      dailySales: (name) => run(fetchSalesHistoryInPage, [name, 'graph']),
     });
   } finally {
     // The user may have closed it already; that must not turn a finished sync into an error.
@@ -209,6 +218,30 @@ async function fetchFloatListingsInPage(name: string, minFloat?: number, maxFloa
   if (response.status === 401 || response.status === 403) {
     return { error: 'Not logged in to CSFloat. Log in at csfloat.com and sync again.' };
   }
+  return { value: response.ok ? { body: await response.json() } : { failed: true } };
+}
+
+/** Runs in the csfloat.com page context. */
+async function fetchBiggestDiscountsInPage(minCents: number, maxCents: number): Promise<PageResult<CheapestListing>> {
+  const params = new URLSearchParams({
+    sort_by: 'highest_discount',
+    type: 'buy_now',
+    min_price: String(minCents),
+    max_price: String(maxCents),
+    limit: '50',
+  });
+  const response = await fetch(`/api/v1/listings?${params}`, { credentials: 'include' });
+  if (response.status === 429) return { value: { rateLimited: true } };
+  if (response.status === 401 || response.status === 403) {
+    return { error: 'Not logged in to CSFloat. Log in at csfloat.com and sync again.' };
+  }
+  return { value: response.ok ? { body: await response.json() } : { failed: true } };
+}
+
+/** Runs in the csfloat.com page context. `sales` lists single sales, `graph` has a count and an average per day. */
+async function fetchSalesHistoryInPage(name: string, view: 'sales' | 'graph'): Promise<PageResult<CheapestListing>> {
+  const response = await fetch(`/api/v1/history/${encodeURIComponent(name)}/${view}`, { credentials: 'include' });
+  if (response.status === 429) return { value: { rateLimited: true } };
   return { value: response.ok ? { body: await response.json() } : { failed: true } };
 }
 

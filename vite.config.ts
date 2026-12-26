@@ -33,7 +33,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
-      input: { dashboard: 'dashboard.html', offscreen: 'offscreen.html', [BACKGROUND_ENTRY]: 'src/background/index.ts' },
+      input: { dashboard: 'dashboard.html', [BACKGROUND_ENTRY]: 'src/background/index.ts' },
       output: {
         // The manifest points at a fixed service worker path.
         entryFileNames: (chunk) => (chunk.name === BACKGROUND_ENTRY ? 'background.js' : 'assets/[name]-[hash].js'),

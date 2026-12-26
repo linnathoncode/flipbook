@@ -24,9 +24,7 @@
     "storage",
     "scripting",
     "tabs",
-    "alarms",
-    "downloads",
-    "offscreen"
+    "alarms"
   ],
   "host_permissions": [
     "https://csfloat.com/*"

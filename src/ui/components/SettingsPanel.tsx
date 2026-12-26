@@ -1,4 +1,5 @@
 import type { ChangeEvent, ReactNode } from 'react';
+import { retryAutoBackup } from '../../app/messages';
 import { removeRule, setOrphansToOther, updateFeeRate } from '../../app/actions';
 import type { Folder, FolderRule } from '../../domain/folders';
 import { KIND_PLURAL } from '../../domain/itemKinds';
@@ -104,13 +105,15 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
         <Row title="Backup" hint="One file with your trades, folders, rules, hand-made matches and seller fee, for moving to another device. Importing adds to what is here.">
           <BackupControls onChange={onJournalReplaced} />
         </Row>
-        <Row
-          title="Automatic backups"
-          hint={`At most once a day, when something changed, flipbook saves a backup file to "flipbook backups" in your ${phone ? "phone's Download folder" : 'download folder'} and keeps the last few. The files stay if you ${phone ? 'uninstall the app' : 'remove the extension'}; use Import backup to read one back.`}
-        >
-          <AutoBackupStatus saved={copies.saved} onRetried={copies.reload} />
-        </Row>
-        <Row title="Restore a copy" hint={`Puts the whole journal back to an earlier day, or to just before an import. These copies are kept ${phone ? 'on this phone' : 'in this browser'} and are deleted with flipbook.`}>
+        {retryAutoBackup && (
+          <Row
+            title="Automatic backups"
+            hint={'At most once a day, when something changed, flipbook saves a backup file to "flipbook backups" in your phone\'s Download folder and keeps the last few. The files stay if you uninstall the app; use Import backup to read one back.'}
+          >
+            <AutoBackupStatus saved={copies.saved} onRetry={retryAutoBackup} onRetried={copies.reload} />
+          </Row>
+        )}
+        <Row title="Restore a copy" hint={`Puts the whole journal back to ${phone ? 'an earlier day, or to just before an import' : 'how it was just before an import or a restore'}. These copies are kept ${phone ? 'on this phone' : 'in this browser'} and are deleted with flipbook.`}>
           <CopyList saved={copies.saved} error={copies.error} blocked={sync.syncState.kind === 'syncing'} onRestored={onJournalReplaced} />
         </Row>
         <Row title="Version" hint={phone ? 'Installing a newer APK over this one keeps your journal.' : 'Updates from the Chrome Web Store install on their own and keep your journal.'}>

@@ -26,6 +26,10 @@ Keeps long-term holds out of your Flips totals and shows what they're worth now 
 
 Shows where your money is tied up and what flips best, by price, wear, type, float, collection and hold time.
 
+### Buy next
+
+Recommends items to put buy orders on or to snipe, with a price and the reason for each. It starts from what you've flipped well, counting few or old flips for less, then checks what copies really sold for on CSFloat, what buyers offer, and whether the price is falling. Prices are only checked when you press **Check prices**, and you place the orders yourself.
+
 ### Android
 
 <img src="docs/android-dark.png" alt="flipbook on Android, showing the Flips sheet with sample data" width="300" />
@@ -40,11 +44,13 @@ Trades sync on every device, but folders, rules, hand-made matches and your sell
 
 ## Backups
 
-At most once a day, when something changed, flipbook saves a backup file to a `flipbook backups` folder in your downloads (on Android, in the phone's Download folder). It keeps the last five and only ever deletes files it wrote itself. A nearly empty journal never replaces a fuller backup.
+In the browser, nothing is backed up by itself: use **Settings → Download backup** now and then.
 
-> Removing the extension or the app deletes its journal, but not these files. To get everything back, install flipbook again and use **Settings → Import backup**.
+On Android, at most once a day when something changed, flipbook saves a backup file to a `flipbook backups` folder in the phone's Download folder. It keeps the last five and only ever deletes files it wrote itself. A nearly empty journal never replaces a fuller backup.
 
-Today's changes may not be in the newest file yet, so use **Download backup** before you remove flipbook on purpose. **Settings → Restore a copy** puts the journal back to an earlier day, or to how it was before an import.
+> Removing the extension or the app deletes its journal, but not your backup files. To get everything back, install flipbook again and use **Settings → Import backup**.
+
+Use **Download backup** before you remove flipbook on purpose. **Settings → Restore a copy** puts the journal back to how it was before an import, or on Android also to an earlier day.
 
 If your browser asks where to save each file, it may ask for these too.
 

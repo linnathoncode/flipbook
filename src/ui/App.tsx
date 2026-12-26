@@ -6,6 +6,7 @@ import { HOLDS_ID, OTHER_ID, sectionSize, type Folder, type Section } from '../d
 import { itemKind, KIND_PLURAL } from '../domain/itemKinds';
 import { EMPTY_FILTER, filterRows, sectionRows, SORT_KEYS, sortRows, type ListFilter, type SheetRow, type Sort } from '../domain/listFilters';
 import { AnalyticsScreen, type AnalyticsDrilldown, type AnalyticsPosition, type CapitalTarget } from './components/AnalyticsScreen';
+import { BuyNextScreen } from './components/BuyNextScreen';
 import { MoveMenu, type MenuTarget } from './components/MoveMenu';
 import { ReviewScreen } from './components/ReviewScreen';
 import { SettingsPanel, type WideLayout } from './components/SettingsPanel';
@@ -17,6 +18,7 @@ import { itemTitle } from './components/shared';
 import type { SyncProps } from './components/TitleBar';
 import { plural } from './format';
 import { isSheet, type Place } from './places';
+import { useBuyNext } from './useBuyNext';
 import { useJournal } from './useJournal';
 import { useLastVisit } from './useLastVisit';
 import { usePreference } from './usePreference';
@@ -32,6 +34,7 @@ export function App() {
   const { journal, error, refresh, sync, refreshPrices, syncState, pricing } = useJournal();
   const [theme, toggleTheme] = useTheme();
   const lastVisit = useLastVisit();
+  const market = useBuyNext();
   const [place, setPlace] = useState<Place>({ kind: 'flips' });
   const [filter, setFilterState] = useState<ListFilter>(EMPTY_FILTER);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -383,6 +386,7 @@ export function App() {
             returnTo={analyticsPosition}
           />
         )}
+        {current.kind === 'buyNext' && <BuyNextScreen journal={journal} sync={syncProps} market={market} />}
         {current.kind === 'settings' && (
           <SettingsPanel
             wideLayout={wideLayout}

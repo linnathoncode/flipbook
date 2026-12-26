@@ -113,6 +113,7 @@ export function Sidebar({ place, onNavigate, folders, counts, onDropRows, onFold
       <div className="nav-sec">
         {item({ kind: 'review' }, 'Needs review', <Count n={counts.review} alert={counts.review > 0} />)}
         {item({ kind: 'analytics' }, 'Analytics')}
+        {item({ kind: 'buyNext' }, 'Buy next')}
       </div>
       <div className="nav-foot">
         <ExportButton />

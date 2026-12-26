@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { loadSavedCopies, restoreCopy, type SavedCopies as Saved } from '../../app/backup';
-import { onJournalUpdated, retryAutoBackup } from '../../app/messages';
+import { onJournalUpdated } from '../../app/messages';
 import { errorText } from '../../app/sync';
 import type { CopyInfo, CopyReason } from '../../domain/copies';
 import { formatDateTime, plural } from '../format';
@@ -30,7 +30,7 @@ export function useSavedCopies() {
   return { saved, error, reload };
 }
 
-export function AutoBackupStatus({ saved, onRetried }: { saved?: Saved; onRetried: () => Promise<void> }) {
+export function AutoBackupStatus({ saved, onRetry, onRetried }: { saved?: Saved; onRetry: () => Promise<void>; onRetried: () => Promise<void> }) {
   const [retrying, setRetrying] = useState(false);
   if (!saved) return null;
   const last = saved.copies.find((copy) => copy.reason === 'auto');
@@ -38,7 +38,7 @@ export function AutoBackupStatus({ saved, onRetried }: { saved?: Saved; onRetrie
   const retry = async () => {
     setRetrying(true);
     // How it went is stored with the copies, so reloading them shows it.
-    await retryAutoBackup().catch(() => undefined);
+    await onRetry().catch(() => undefined);
     await onRetried();
     setRetrying(false);
   };

@@ -4,6 +4,7 @@ export type Place =
   | { kind: 'folder'; folderId: string }
   | { kind: 'review' }
   | { kind: 'analytics' }
+  | { kind: 'buyNext' }
   | { kind: 'settings' };
 
 export function isSamePlace(a: Place, b: Place): boolean {
