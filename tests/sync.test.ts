@@ -193,6 +193,7 @@ it.each([false, true])('Holds batch pricing only fetches listings and preserves 
     if (path === '/api/v1/me') return Response.json({ user: { steam_id: seller } });
     if (path.startsWith('/api/v1/me/trades?')) return Response.json({ trades: [raw], count: 1 });
     if (path.startsWith(`/api/v1/users/${seller}/stall?`)) return Response.json([]);
+    if (path.startsWith('/api/v1/me/buy-orders?')) return Response.json({ orders: [], count: 0 });
     if (path.startsWith('/api/v1/listings?')) return Response.json([{ price: 150 }]);
     throw new Error(`Unexpected request: ${path}`);
   });
@@ -201,7 +202,7 @@ it.each([false, true])('Holds batch pricing only fetches listings and preserves 
   const quote = (await loadPrices()).get(name)!;
   expect(quote.priceCents).toBe(150);
   expect(quote.instantSell?.[itemPriceKey(item)]).toEqual(bid);
-  expect(fetchPrice).toHaveBeenCalledTimes(4);
+  expect(fetchPrice).toHaveBeenCalledTimes(5);
 });
 
 it('does not refresh a fresh Holds listing just because no buy-order quote exists', async () => {
@@ -212,6 +213,7 @@ it('does not refresh a fresh Holds listing just because no buy-order quote exist
     if (path === '/api/v1/me') return Response.json({ user: { steam_id: seller } });
     if (path.startsWith('/api/v1/me/trades?')) return Response.json({ trades: [raw], count: 1 });
     if (path.startsWith(`/api/v1/users/${seller}/stall?`)) return Response.json([]);
+    if (path.startsWith('/api/v1/me/buy-orders?')) return Response.json({ orders: [], count: 0 });
     throw new Error(`Unexpected request: ${path}`);
   });
   vi.stubGlobal('fetch', fetchPrice);
@@ -220,7 +222,7 @@ it('does not refresh a fresh Holds listing just because no buy-order quote exist
   expect(quote.priceCents).toBe(100);
   expect(quote.instantSell).toBeUndefined();
   expect((await loadSettings()).pricesPausedUntil).toBeUndefined();
-  expect(fetchPrice).toHaveBeenCalledTimes(3);
+  expect(fetchPrice).toHaveBeenCalledTimes(4);
 });
 
 it('stops trade pagination after page 0 once it overlaps known verified trades and has no unseen pending trades', async () => {

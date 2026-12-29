@@ -1,7 +1,9 @@
-import { announceJournalUpdated, announceMarketChecking, announcePricing, handleFloatCurveRequests, handleItemPriceRequests, handleMarketCheckRequests, handleSyncRequests } from '../app/messages';
+import { announceJournalUpdated, announceMarketChecking, announcePricing, handleFloatCurveRequests, handleItemPriceRequests, handleMarketCheckRequests, handlePutBackRequests, handleSyncRequests } from '../app/messages';
 import { checkMarket } from '../app/buyNext';
+import { putBackOrder } from '../app/buyOrders';
 import { fetchFloatCurveFromCsfloat, isSyncStale, priceItemFromCsfloat, syncFromCsfloat, type SyncOptions, type SyncOutcome } from '../app/sync';
 import { CSFLOAT_ORIGIN } from '../io/csfloatSync';
+import { onOrderNoticeClicked, refreshOrderNotices } from './orderNotices';
 
 const DASHBOARD_URL = chrome.runtime.getURL('dashboard.html');
 const SYNC_ALARM = 'flipbook/periodic-sync';
@@ -25,6 +27,8 @@ function sync(options: SyncOptions): Promise<SyncOutcome> {
     })
     .finally(() => {
       runningSync = undefined;
+      // Also after a failed sync: the orders may have been read before it failed.
+      void refreshOrderNotices().catch(() => undefined);
     });
   return runningSync;
 }
@@ -39,6 +43,10 @@ async function syncIfStale(): Promise<void> {
 handleSyncRequests(sync);
 handleItemPriceRequests((name) => queueMarketWork(() => priceItemFromCsfloat(name)));
 handleFloatCurveRequests((item, options) => queueMarketWork(() => fetchFloatCurveFromCsfloat(item, options)));
+handlePutBackRequests((tradeIds) => queueMarketWork(() => putBackOrder(tradeIds)).finally(() => {
+  announceJournalUpdated();
+  void refreshOrderNotices().catch(() => undefined);
+}));
 handleMarketCheckRequests((options) => queueMarketWork(() => checkMarket(options, announceMarketChecking)));
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -53,11 +61,16 @@ chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
   if (info.status === 'complete' && tab.url?.startsWith(CSFLOAT_ORIGIN)) void syncIfStale();
 });
 
-chrome.action.onClicked.addListener(async () => {
+async function openDashboard(): Promise<void> {
   const [existing] = await chrome.tabs.query({ url: DASHBOARD_URL });
   if (existing?.id !== undefined) {
     await chrome.tabs.update(existing.id, { active: true });
+    // A notification can be pressed while another window is in front.
+    await chrome.windows.update(existing.windowId, { focused: true });
     return;
   }
   await chrome.tabs.create({ url: DASHBOARD_URL });
-});
+}
+
+chrome.action.onClicked.addListener(openDashboard);
+onOrderNoticeClicked(() => void openDashboard());

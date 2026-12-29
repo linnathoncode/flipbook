@@ -2187,6 +2187,54 @@ a.market-link:active {
   font-size: 12px;
 }
 
+/* ---------- Dropped buy orders ---------- */
+
+.dropped-orders {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
+  border-bottom: 1px solid var(--rule);
+  background: var(--sel);
+}
+
+.dropped-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 12px var(--gutter);
+}
+
+.dropped-order + .dropped-order {
+  border-top: 1px solid var(--rule);
+}
+
+.dropped-order > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.dropped-order b {
+  font-weight: 600;
+}
+
+.dropped-problem {
+  margin: 4px 0 0;
+  color: var(--neg);
+  font-size: 12.5px;
+}
+
+.dropped-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dropped-actions a {
+  text-decoration: none;
+}
+
 /* ---------- Pages: review, analytics, settings ---------- */
 
 .page {

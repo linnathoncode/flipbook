@@ -5,6 +5,7 @@ import { listingsInResponse, normalizeCsfloatListings } from '../domain/listings
 import { duePriceNames, extractFloatPoints, highestBuyOrder, itemPriceKey, FORCED_MIN_AGE_MS, PRICE_KEEP_MS, priceAgeLimit, quoteFromResponse, RATE_LIMIT_PAUSE_MS, type PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
 import { loadJournal } from './actions';
+import { trackOrders } from './buyOrders';
 import { PRICE_REQUEST_GAP_MS, withCsfloatSession, type CsfloatSession } from '../io/csfloatSync';
 import { listInResponse } from '../domain/csfloatResponse';
 import { loadPrices, loadSettings, loadTrades, replaceListings, savePrices, saveTrades, updateSettings } from '../io/journalStore';
@@ -59,8 +60,10 @@ export async function syncFromCsfloat(
             pendingIds: existing.filter((t) => t.source === 'csfloat' && t.state === 'pending').map((t) => t.id),
           }
         : undefined;
-      const stored = await storeCsfloatTrades(await session.trades(tradeOptions), ownerSteamId, settings, existing, !canStopEarly);
+      const trades = await session.trades(tradeOptions);
+      const stored = await storeCsfloatTrades(trades, ownerSteamId, settings, existing, !canStopEarly);
       await syncListings(session, ownerSteamId);
+      await trackOrders(session, ownerSteamId, trades);
       // Prices are a nice-to-have; each one shows its age, so a missed refresh is visible.
       await refreshHeldPrices(session, forcePrices, onPricing).catch(() => undefined);
       return stored;

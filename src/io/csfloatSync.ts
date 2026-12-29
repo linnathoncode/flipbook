@@ -4,6 +4,11 @@ import type { Item } from '../domain/types';
 export const CSFLOAT_ORIGIN = 'https://csfloat.com';
 const PAGE_SIZE = 100;
 const LISTINGS_PAGE_SIZE = 40;
+const ORDERS_PAGE_SIZE = 40;
+/** CSFloat allows 1,000 open purchases. */
+const MAX_ORDER_PAGES = 30;
+/** After this long without an answer nobody knows whether the order was placed. */
+const PLACE_ORDER_TIMEOUT_MS = 30_000;
 /** Spacing between price requests, so a full Holds page looks like someone browsing the market. */
 export const PRICE_REQUEST_GAP_MS = 1000;
 /** Hard stop so a misbehaving API can't loop forever. */
@@ -24,7 +29,7 @@ export interface TradeFetchOptions {
   pendingIds?: string[];
 }
 
-/** Requests made through the user's logged-in CSFloat tab. */
+/** Requests made through the user's logged-in CSFloat tab. All of them only read, except placeBuyOrder. */
 export interface CsfloatSession {
   steamId(): Promise<string>;
   /** The trade history, stopping early once it overlaps already-verified trades. */
@@ -42,7 +47,30 @@ export interface CsfloatSession {
   recentSales(name: string): Promise<CheapestListing>;
   /** Sales count and average price per day. */
   dailySales(name: string): Promise<CheapestListing>;
+  /** Who is signed in, and what they can spend if CSFloat says so. */
+  account(): Promise<CsfloatAccount>;
+  /** Every buy order the account has open, as CSFloat sent them. */
+  myBuyOrders(): Promise<MyBuyOrders>;
+  /** Spends real money. Only app/buyOrders may call this, on the user's own press. */
+  placeBuyOrder(order: NewBuyOrder): Promise<PlacedOrder>;
 }
+
+export interface CsfloatAccount {
+  steamId: string;
+  balanceCents?: number;
+}
+
+export interface NewBuyOrder {
+  name: string;
+  priceCents: number;
+  quantity: number;
+}
+
+/** All rows or none: a part of the list would make the other orders look gone. */
+export type MyBuyOrders = { rows: unknown[] } | { rateLimited: true } | { failed: string };
+
+/** `refused` means CSFloat surely has no new order. `unknown` means it might. */
+export type PlacedOrder = { body: unknown } | { rateLimited: true } | { refused: string } | { unknown: true };
 
 /** CSFloat's raw answer, or that it asked us to slow down, or that this one request failed. */
 export type CheapestListing = { body: unknown } | { rateLimited: true } | { failed: true };
@@ -97,6 +125,9 @@ export async function withCsfloatSession<T>(
       biggestDiscounts: (minCents, maxCents) => run(fetchBiggestDiscountsInPage, [minCents, maxCents]),
       recentSales: (name) => run(fetchSalesHistoryInPage, [name, 'sales']),
       dailySales: (name) => run(fetchSalesHistoryInPage, [name, 'graph']),
+      account: () => run(fetchAccountInPage, []),
+      myBuyOrders: () => run(fetchMyBuyOrdersInPage, [ORDERS_PAGE_SIZE, MAX_ORDER_PAGES]),
+      placeBuyOrder: ({ name, priceCents, quantity }) => run(placeBuyOrderInPage, [name, priceCents, quantity, PLACE_ORDER_TIMEOUT_MS]),
     });
   } finally {
     // The user may have closed it already; that must not turn a finished sync into an error.
@@ -272,6 +303,69 @@ async function fetchMatchingBuyOrdersInPage(item: Item, listingId?: string, inve
   const response = await fetch(url, { credentials: 'include' });
   if (response.status === 429) return { value: { rateLimited: true } };
   return { value: response.ok ? { body: await response.json() } : { failed: true } };
+}
+
+/** Runs in the csfloat.com page context. */
+async function fetchAccountInPage(): Promise<PageResult<CsfloatAccount>> {
+  const response = await fetch('/api/v1/me', { credentials: 'include' });
+  if (response.status === 401 || response.status === 403) {
+    return { error: 'Not logged in to CSFloat. Log in at csfloat.com and try again.' };
+  }
+  if (!response.ok) return { error: `CSFloat returned HTTP ${response.status} for your profile.` };
+  const { user } = ((await response.json()) ?? {}) as { user?: { steam_id?: unknown; balance?: unknown } };
+  if (typeof user?.steam_id !== 'string') return { error: 'Could not read the Steam account from your CSFloat profile.' };
+  return { value: { steamId: user.steam_id, ...(typeof user.balance === 'number' ? { balanceCents: user.balance } : {}) } };
+}
+
+/** Runs in the csfloat.com page context. Stops with nothing rather than handing back part of the list. */
+async function fetchMyBuyOrdersInPage(pageSize: number, maxPages: number): Promise<PageResult<MyBuyOrders>> {
+  // By id: an order placed while this runs pushes others onto the next page.
+  const rows = new Map<unknown, unknown>();
+  for (let page = 0; page < maxPages; page++) {
+    const response = await fetch(`/api/v1/me/buy-orders?page=${page}&limit=${pageSize}&order=desc`, { credentials: 'include' });
+    if (response.status === 429) return { value: { rateLimited: true } };
+    if (!response.ok) return { value: { failed: `CSFloat returned HTTP ${response.status} for your buy orders.` } };
+
+    const body = (await response.json()) as unknown;
+    const { orders, buy_orders: buyOrders, data, count, total } = (Array.isArray(body) ? { data: body } : (body ?? {})) as Record<string, unknown>;
+    const found = [orders, buyOrders, data].find(Array.isArray) as unknown[] | undefined;
+    if (!found) return { value: { failed: 'CSFloat sent your buy orders in a shape flipbook does not know.' } };
+    const before = rows.size;
+    for (const row of found) rows.set((row as { id?: unknown } | null)?.id, row);
+    const expected = [count, total].find((value) => typeof value === 'number') as number | undefined;
+    // Without a count, a page that isn't exactly full, or that repeats the last one, is the end.
+    const isEnd = expected === undefined ? found.length !== pageSize || rows.size === before : rows.size >= expected;
+    if (isEnd) return { value: { rows: [...rows.values()] } };
+    if (rows.size === before) break;
+  }
+  return { value: { failed: 'CSFloat did not send all of your buy orders.' } };
+}
+
+/**
+ * Runs in the csfloat.com page context. Places a buy order, so it's never repeated on its own: a lost or
+ * unreadable answer comes back as unknown.
+ */
+async function placeBuyOrderInPage(name: string, priceCents: number, quantity: number, timeoutMs: number): Promise<PageResult<PlacedOrder>> {
+  let response: Response;
+  try {
+    response = await fetch('/api/v1/buy-orders', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ market_hash_name: name, max_price: priceCents, quantity }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    return { value: { unknown: true } };
+  }
+  const body: unknown = await response.json().catch(() => undefined);
+  if (response.ok) return { value: body === undefined ? { unknown: true } : { body } };
+  if (response.status === 429) return { value: { rateLimited: true } };
+  if (response.status >= 500 || response.status < 400 || response.status === 408) return { value: { unknown: true } };
+  if (response.status === 401) return { value: { refused: 'you are not logged in. Log in at csfloat.com and try again.' } };
+  const { message, error } = (body ?? {}) as { message?: unknown; error?: unknown };
+  const why = [message, error].find((value) => typeof value === 'string' && value) as string | undefined;
+  return { value: { refused: why ? why.slice(0, 200) : `HTTP ${response.status}.` } };
 }
 
 /** A loaded, awake tab can run the fetch; a discarded one can't. */

@@ -6,6 +6,7 @@ import { HOLDS_ID, OTHER_ID, sectionSize, type Folder, type Section } from '../d
 import { itemKind, KIND_PLURAL } from '../domain/itemKinds';
 import { EMPTY_FILTER, filterRows, sectionRows, SORT_KEYS, sortRows, type ListFilter, type SheetRow, type Sort } from '../domain/listFilters';
 import { AnalyticsScreen, type AnalyticsDrilldown, type AnalyticsPosition, type CapitalTarget } from './components/AnalyticsScreen';
+import { DroppedOrders } from './components/DroppedOrders';
 import { BuyNextScreen } from './components/BuyNextScreen';
 import { MoveMenu, type MenuTarget } from './components/MoveMenu';
 import { ReviewScreen } from './components/ReviewScreen';
@@ -317,6 +318,7 @@ export function App() {
         }}
       />
       <main className="main">
+        <DroppedOrders dropped={journal.orders.dropped} onChange={refresh} onResult={(text) => show({ text })} />
         {isSheet(current) && (
           <SheetScreen
             key={currentFolderId ?? 'flips'}
@@ -395,6 +397,7 @@ export function App() {
             rules={journal.settings.rules}
             orphansToOther={journal.settings.orphansToOther}
             listingsError={journal.settings.listingsError}
+            ordersError={journal.orders.error}
             folders={journal.folders}
             sync={syncProps}
             onChange={refresh}

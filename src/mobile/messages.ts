@@ -3,6 +3,7 @@
  * so the dashboard runs the same sync itself, one piece of market work at a time.
  */
 import { autoBackup } from '../app/autoBackup';
+import { putBackOrder, type PutBackOutcome } from '../app/buyOrders';
 import { checkMarket, type MarketCheckOptions, type MarketCheckOutcome } from '../app/buyNext';
 import {
   fetchFloatCurveFromCsfloat,
@@ -85,6 +86,13 @@ export function requestMarketCheck(options: MarketCheckOptions): Promise<MarketC
     if (usingSample()) throw new Error('These are samples. Sync your own trades first, then check prices.');
     await signInIfNeeded();
     return checkMarket(options, (progress) => checkingListeners.forEach((listener) => listener(progress)));
+  });
+}
+
+export function requestPutBack(tradeIds: string[]): Promise<PutBackOutcome> {
+  return queueMarketWork(async () => {
+    await signInIfNeeded();
+    return putBackOrder(tradeIds);
   });
 }
 

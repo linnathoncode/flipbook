@@ -30,6 +30,15 @@ Shows where your money is tied up and what flips best, by price, wear, type, flo
 
 Recommends items to put buy orders on or to snipe, with a price and the reason for each. It starts from what you've flipped well, counting few or old flips for less, then checks what copies really sold for on CSFloat, what buyers offer, and whether the price is falling. Prices are only checked when you press **Check prices**, and you place the orders yourself.
 
+### Dropped buy orders
+
+When someone sells into your buy order and the sale is then cancelled, CSFloat doesn't give the order back. flipbook compares your open orders on every sync, and when one went missing because of a cancelled or failed sale, it sends a browser notification and shows a button that places the same order again.
+
+- It only speaks up when a cancelled purchase of that item, at that price, explains the missing order. Orders you delete or edit, orders that expire and orders that were really filled are left alone.
+- Nothing is ever placed without your press, and never twice: flipbook looks at your open orders first, and if CSFloat's answer gets lost it waits for the next sync instead of trying again.
+- It has to have seen the order open in at least one sync. Orders with their own conditions, like a float range, are reported but have to be put back on CSFloat.
+- On Android there's no notification, because flipbook only syncs there while it's open. The button is the same.
+
 ### Android
 
 <img src="docs/android-dark.png" alt="flipbook on Android, showing the Flips sheet with sample data" width="300" />
@@ -38,7 +47,7 @@ The same journal, laid out for a phone.
 
 ## How it connects to CSFloat
 
-flipbook reads your trades through your own CSFloat login: the tab you have open in Chrome, or a sign-in inside the Android app. It only reads, never asks for an API key, and keeps your journal on your device.
+flipbook reads your trades through your own CSFloat login: the tab you have open in Chrome, or a sign-in inside the Android app. It only reads, except when you press the button that puts a dropped buy order back. It never asks for an API key, and keeps your journal on your device.
 
 Trades sync on every device, but folders, rules, hand-made matches and your seller fee don't. To copy those over, use **Settings → Download backup** on one device and **Import backup** on the other.
 

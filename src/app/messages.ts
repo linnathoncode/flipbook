@@ -1,5 +1,6 @@
 import { errorText, type FloatCurveOutcome, type PricingProgress, type SyncOptions, type SyncOutcome } from './sync';
 import type { MarketCheckOptions, MarketCheckOutcome } from './buyNext';
+import type { PutBackOutcome } from './buyOrders';
 import type { PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
 
@@ -11,6 +12,7 @@ const ITEM_PRICE_REQUEST = 'flipbook/item-price';
 const FLOAT_CURVE_REQUEST = 'flipbook/float-curve';
 const MARKET_CHECK_REQUEST = 'flipbook/market-check';
 const MARKET_CHECKING = 'flipbook/market-checking';
+const PUT_BACK_REQUEST = 'flipbook/put-back-order';
 
 interface SyncRequest extends SyncOptions {
   type: typeof SYNC_REQUEST;
@@ -93,6 +95,24 @@ export function handleMarketCheckRequests(check: (options: MarketCheckOptions) =
   chrome.runtime.onMessage.addListener((message: Message & Partial<MarketCheckOptions>, _sender, reply: (response: MarketCheckReply) => void) => {
     if (message.type !== MARKET_CHECK_REQUEST || !Number.isFinite(message.target) || !Number.isFinite(message.maxCents)) return false;
     check({ target: message.target!, maxCents: message.maxCents! })
+      .then((outcome) => reply({ ok: true, outcome }))
+      .catch((cause: unknown) => reply({ ok: false, error: errorText(cause) }));
+    return true;
+  });
+}
+
+type PutBackReply = { ok: true; outcome: PutBackOutcome } | { ok: false; error: string };
+
+export async function requestPutBack(tradeIds: string[]): Promise<PutBackOutcome> {
+  const reply = (await chrome.runtime.sendMessage({ type: PUT_BACK_REQUEST, tradeIds })) as PutBackReply;
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.outcome;
+}
+
+export function handlePutBackRequests(putBack: (tradeIds: string[]) => Promise<PutBackOutcome>): void {
+  chrome.runtime.onMessage.addListener((message: Message & { tradeIds?: unknown }, _sender, reply: (response: PutBackReply) => void) => {
+    if (message.type !== PUT_BACK_REQUEST || !Array.isArray(message.tradeIds) || !message.tradeIds.every((id) => typeof id === 'string')) return false;
+    putBack(message.tradeIds)
       .then((outcome) => reply({ ok: true, outcome }))
       .catch((cause: unknown) => reply({ ok: false, error: errorText(cause) }));
     return true;

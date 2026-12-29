@@ -19,12 +19,13 @@ interface Props {
   rules: FolderRule[];
   orphansToOther: boolean;
   listingsError?: string;
+  ordersError?: string;
   folders: Folder[];
   sync: SyncProps;
   onChange: () => void;
 }
 
-export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, orphansToOther, listingsError, folders, sync, onChange }: Props) {
+export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, orphansToOther, listingsError, ordersError, folders, sync, onChange }: Props) {
   const onFeeChange = (event: ChangeEvent<HTMLInputElement>) => {
     const percent = Number(event.target.value);
     if (Number.isFinite(percent) && percent >= 0) void updateFeeRate(percent / PERCENT).then(onChange);
@@ -64,6 +65,11 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
         )}
         {listingsError && (
           <Row title="Listings" hint={`Your trades synced, but flipbook could not read what you have listed, so the Listed tags may be out of date. CSFloat said: ${listingsError}`}>
+            <span className="hint">Tries again on the next sync.</span>
+          </Row>
+        )}
+        {ordersError && (
+          <Row title="Buy orders" hint={`Your trades synced, but flipbook could not read your buy orders, so it can't tell when a cancelled sale drops one. The reason: ${ordersError}`}>
             <span className="hint">Tries again on the next sync.</span>
           </Row>
         )}
