@@ -3,6 +3,7 @@ import type { MarketCheckOptions, MarketCheckOutcome } from './buyNext';
 import type { PutBackOutcome } from './buyOrders';
 import type { PriceQuote } from '../domain/prices';
 import type { Item } from '../domain/types';
+import type { AppUpdate } from '../domain/appUpdate';
 
 /** Messages between the dashboard and the background worker, which owns syncing. */
 const SYNC_REQUEST = 'flipbook/sync';
@@ -43,6 +44,9 @@ export function handleSyncRequests(sync: (options: SyncOptions) => Promise<SyncO
 
 /** Only the phone app backs up by itself, and its stand-in for this file has the retry. In a browser each file can open a Save As window. */
 export const retryAutoBackup: (() => Promise<void>) | undefined = undefined;
+
+/** Chrome updates the extension. Only the phone app updates itself, and its stand-in for this file has it. */
+export const appUpdate: AppUpdate | undefined = undefined;
 
 export async function requestItemPrice(item: Item): Promise<PriceQuote> {
   const reply = (await chrome.runtime.sendMessage({ type: ITEM_PRICE_REQUEST, item })) as PriceReply;

@@ -100,7 +100,23 @@ npm install
 npm run build
 ```
 
-Then click the reload arrow on flipbook in `chrome://extensions`. For Android, build the APK again on the same computer and install it over the old one. Your journal is kept either way.
+Then click the reload arrow on flipbook in `chrome://extensions`. Your journal is kept.
+
+### On Android
+
+The app updates itself from this repo's [releases](https://github.com/linnathoncode/flipbook/releases). When you open it, it asks GitHub for a newer version, at most once an hour. If there is one, a dot shows on **Settings**, and **Update** is at the top of that page. Nothing is downloaded before you press it.
+
+The first time, Android asks you to allow flipbook to install apps. After that it installs the update and closes the app. On Android 12 and newer it usually does that without asking again. Your journal and your CSFloat sign-in stay.
+
+An update has to be signed with the same key as the app you have. If you built the app yourself, its key is your computer's, so build the new version on the same computer and install it over the old one.
+
+### Publishing an Android update
+
+1. Raise `version` in `package.json` (the extension and the app share it) and commit.
+2. With `JAVA_HOME` and `ANDROID_HOME` set as above, run `npm run release:android`. It builds the APK, checks its version and key, and prints the `gh release create` command.
+3. Run that command. It makes the tag and publishes the APK, for anyone to download.
+
+Build it on the same computer each time. The app is signed with that computer's debug key, `.android/debug.keystore` in your home folder. **Back that file up:** without it, no phone can update, only uninstall and start over.
 
 ## Credits
 

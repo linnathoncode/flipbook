@@ -3,6 +3,7 @@ import { exportWorkbook } from '../../app/actions';
 import { errorText } from '../../app/sync';
 import type { Folder } from '../../domain/folders';
 import { isSamePlace, type Place } from '../places';
+import { useAppUpdate } from '../useAppUpdate';
 import { Icon } from './Icon';
 import { NewFolderForm } from './NewFolderForm';
 
@@ -30,6 +31,7 @@ export function Sidebar({ place, onNavigate, folders, counts, onDropRows, onFold
   const sheetPicker = useRef<HTMLDivElement>(null);
   const sheetTrigger = useRef<HTMLButtonElement>(null);
   const sheetsId = useId();
+  const updateReady = Boolean(useAppUpdate()?.available);
   const sheetName = place.kind === 'folder' ? folders.find((folder) => folder.id === place.folderId)?.name
     : place.kind === 'flips' ? 'Flips' : undefined;
 
@@ -117,7 +119,7 @@ export function Sidebar({ place, onNavigate, folders, counts, onDropRows, onFold
       </div>
       <div className="nav-foot">
         <ExportButton />
-        {item({ kind: 'settings' }, 'Settings')}
+        {item({ kind: 'settings' }, 'Settings', updateReady && <i className="update-dot" role="img" aria-label="Update available" />)}
       </div>
     </nav>
   );

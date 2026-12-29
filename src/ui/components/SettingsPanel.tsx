@@ -9,6 +9,8 @@ import { TitleBar, type SyncProps } from './TitleBar';
 const PERCENT = 100;
 
 export type WideLayout = 'adaptive' | 'centered';
+import { AppUpdateRow } from './AppUpdateRow';
+import { useAppUpdate } from '../useAppUpdate';
 import { BackupControls } from './BackupControls';
 import { AutoBackupStatus, CopyList, useSavedCopies } from './SavedCopies';
 
@@ -32,6 +34,7 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
   };
   const phone = document.documentElement.dataset.mobile !== undefined;
   const copies = useSavedCopies();
+  const update = useAppUpdate();
   const onJournalReplaced = () => {
     onChange();
     void copies.reload();
@@ -44,6 +47,7 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
         <TitleBar title="Settings" {...sync} />
       </header>
       <div className="page settings">
+        {update && <AppUpdateRow state={update} />}
         {!phone && <Row title="Wide-screen layout" hint="Adaptive fills the window. Centered keeps the workspace within 1,680 px.">
           <div className="seg" role="group" aria-label="Wide-screen layout">
             <button type="button" aria-pressed={wideLayout === 'adaptive'} onClick={() => onWideLayoutChange('adaptive')}>Adaptive</button>
@@ -122,9 +126,11 @@ export function SettingsPanel({ wideLayout, onWideLayoutChange, feeRate, rules, 
         <Row title="Restore a copy" hint={`Puts the whole journal back to ${phone ? 'an earlier day, or to just before an import' : 'how it was just before an import or a restore'}. These copies are kept ${phone ? 'on this phone' : 'in this browser'} and are deleted with flipbook.`}>
           <CopyList saved={copies.saved} error={copies.error} blocked={sync.syncState.kind === 'syncing'} onRestored={onJournalReplaced} />
         </Row>
-        <Row title="Version" hint={phone ? 'Installing a newer APK over this one keeps your journal.' : 'Updates from the Chrome Web Store install on their own and keep your journal.'}>
-          <span className="count">{__APP_VERSION__}</span>
-        </Row>
+        {!update && (
+          <Row title="Version" hint={phone ? 'Installing a newer APK over this one keeps your journal.' : 'Updates from the Chrome Web Store install on their own and keep your journal.'}>
+            <span className="count">{__APP_VERSION__}</span>
+          </Row>
+        )}
       </div>
     </>
   );
