@@ -542,10 +542,11 @@ function SelectionBar({ count, profit, onMoveMenu, moveMenuOpen, onClear }: Sele
       <strong>{count} selected</strong>
       <div className="sel-profit">
         {profit.net !== undefined && <SelectionFigure label="Net profit" net={profit.net} percent={profit.percent} />}
-        {profit.nowNet !== undefined && <SelectionFigure label="If sold now" net={profit.nowNet} percent={profit.nowPercent} estimate />}
+        {profit.expectedNet !== undefined && <SelectionFigure label="Expected if listings sell" net={profit.expectedNet} percent={profit.expectedPercent} tone="est expected" />}
+        {profit.nowNet !== undefined && <SelectionFigure label="If sold now" net={profit.nowNet} percent={profit.nowPercent} tone="est" />}
         {profit.uncounted > 0 && (
           <span className="hint" title="Not sold yet, or sold with no buy on record">
-            {profit.net === undefined && profit.nowNet === undefined ? 'No profit yet' : `${profit.uncounted} with no profit yet`}
+            {profit.net === undefined && profit.expectedNet === undefined && profit.nowNet === undefined ? 'No profit yet' : `${profit.uncounted} with no profit yet`}
           </span>
         )}
       </div>
@@ -555,11 +556,11 @@ function SelectionBar({ count, profit, onMoveMenu, moveMenuOpen, onClear }: Sele
   );
 }
 
-function SelectionFigure({ label, net, percent, estimate = false }: { label: string; net: number; percent?: number; estimate?: boolean }) {
+function SelectionFigure({ label, net, percent, tone = '' }: { label: string; net: number; percent?: number; tone?: string }) {
   return (
     <span>
       <span className="hint">{label}</span>{' '}
-      <span className={`pl ${estimate ? 'est ' : ''}${signClass(net)}`}>
+      <span className={`pl ${tone} ${signClass(net)}`}>
         <RollingNumber value={net} text={formatSignedMoney(net)} zero="+$0.00" />
         {percent !== undefined && ` (${formatPercent(percent)})`}
       </span>

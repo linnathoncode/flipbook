@@ -180,7 +180,7 @@ export function MarketPrices({ item, quote, onCheck, busy, disabled }: { item: I
 }
 
 export function NetCell({ row, onPickBuy }: { row: SheetRow; onPickBuy: () => void }) {
-  if (row.listing) return <ListedTag listing={row.listing} />;
+  if (row.listing) return <PriceTag listing={row.listing} fee={row.listing.price - (row.buyPrice ?? 0) - row.listing.net} />;
   if (row.status === 'open') return <span className="tag open">Open</span>;
   if (row.ambiguous) return <button className="link" onClick={onPickBuy}>Pick buy</button>;
   if (row.status === 'sale') return <span className="tag open">No buy</span>;
@@ -188,17 +188,54 @@ export function NetCell({ row, onPickBuy }: { row: SheetRow; onPickBuy: () => vo
   return <RollingNumber value={row.net} text={formatSignedMoney(row.net)} zero="+$0.00" />;
 }
 
-/** An open buy that's up for sale: the asking price, and what it nets if it sells there. */
+const listingUrl = (listing: ListedFor) => `${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`;
+const listedAt = (listing: ListedFor) => `${listing.auction ? 'Auction from' : 'Listed at'} ${formatMoney(listing.price)}`;
+
+/**
+ * A listed item's asking price on a solid tag, with what it would make tucked behind it.
+ * No words on the tag itself: hovering either part says what it is, and on a phone the trade details do.
+ */
+function PriceTag({ listing, fee }: { listing: ListedFor; fee: number }) {
+  const hover = useHoverCard();
+  const since = `On CSFloat since ${formatDate(listing.listedAt)}`;
+  const ifSold = `If it sells at ${formatMoney(listing.price)}, after the ${formatMoney(fee)} fee`;
+  const net = formatSignedMoney(listing.net);
+  return (
+    <span className="price-tag">
+      <a className="asking" href={listingUrl(listing)} target="_blank" rel="noreferrer" aria-label={`${listedAt(listing)}. ${since}`}
+        {...hover({ title: listedAt(listing), lines: [since], shape: 'square' })}>
+        <RollingNumber value={listing.price} text={formatMoney(listing.price)} zero="$0.00" />
+      </a>
+      <span className="behind" role="img" aria-label={`Expected profit ${net}. ${ifSold}`}
+        {...hover({ title: 'Expected profit', lines: [ifSold], shape: 'square' })}>
+        <RollingNumber value={listing.net} text={net} zero="+$0.00" />
+      </span>
+    </span>
+  );
+}
+
+function listedHint(listing: ListedFor): string {
+  return `${listedAt(listing)} since ${formatDate(listing.listedAt)}. Nets ${formatSignedMoney(listing.net)} (${formatPercent(listing.percent)}) after the fee if it sells there.`;
+}
+
+/** What a listed buy makes if it sells at its asking price. Yellow like its price tag, never the green or red of money made. */
+export function ListedProfit({ listing, children }: { listing: ListedFor; children: ReactNode }) {
+  return (
+    <span className="est expected" title={`Expected profit. ${listedHint(listing)}`}>
+      {children}
+    </span>
+  );
+}
+
+/** The asking price in words, for the trade details. */
 export function ListedTag({ listing }: { listing: ListedFor }) {
-  const what = listing.auction ? 'Auction from' : 'Listed at';
-  const hint = `${what} ${formatMoney(listing.price)} since ${formatDate(listing.listedAt)}. Nets ${formatSignedMoney(listing.net)} (${formatPercent(listing.percent)}) if it sells there.`;
   return (
     <a
       className="tag listed"
-      href={`${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`}
+      href={listingUrl(listing)}
       target="_blank"
       rel="noreferrer"
-      title={hint}
+      title={listedHint(listing)}
     >
       {listing.auction ? 'Auction' : 'Listed'} <RollingNumber value={listing.price} text={formatMoney(listing.price)} zero="$0.00" />
     </a>
