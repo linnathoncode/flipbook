@@ -302,8 +302,7 @@ html[data-mobile] table.sheet tr.row.open:has(> td[data-col='net'] > .tag.open) 
 /* The tag needs a little more than two columns on a narrow phone, so those two may grow; the name gives way.
    Taps go through it to the card, whose details name both figures and link to the listing. */
 html[data-mobile] table.sheet tbody > tr.row[data-listed] { grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(min-content, 1fr)); }
-html[data-mobile] table.sheet .price-tag { --tag-height: 22px; font-size: 11.5px; pointer-events: none; }
-html[data-mobile] table.sheet .price-tag .behind { min-width: calc(6ch + 12px + var(--tuck)); }
+html[data-mobile] table.sheet .price-tag { --tag-height: 18px; font-size: 11.5px; pointer-events: none; }
 /* Holds have no profit figure up here, so the name takes the whole line. */
 html[data-mobile] table.sheet tr.row:not(:has(> td[data-col='net']:not(:empty))) > td[data-col='item'] { grid-column: 1 / -1; }
 

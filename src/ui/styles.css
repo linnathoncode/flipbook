@@ -1890,11 +1890,12 @@ a.market-link:active {
   }
 }
 
-/* A listing's asking price on a solid tag, with the expected profit tucked behind it. Both parts keep a least
-   width in digits, so the seam lines up down the page and a longer price only grows to the left. */
+/* A listing's asking price on a solid tag, with the expected profit tucked behind it. The two parts are the same
+   size up to six characters; a longer number widens only its own part, and the right edge stays in line. */
 .price-tag {
-  --tag-height: 19px;
-  --tuck: 6px;
+  --tag-height: 16px;
+  --part-width: calc(6ch + 13px);
+  --tuck: 5px;
   display: inline-flex;
   align-items: center;
   vertical-align: middle;
@@ -1908,6 +1909,7 @@ a.market-link:active {
 
 .price-tag > * {
   box-sizing: border-box;
+  height: var(--tag-height);
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -1915,15 +1917,14 @@ a.market-link:active {
 
 .price-tag .asking {
   z-index: 1;
-  height: var(--tag-height);
-  min-width: calc(6ch + 20px);
-  padding: 0 6px 0 14px;
+  min-width: var(--part-width);
+  padding: 0 4px 0 9px;
   color: #181a1f;
   text-decoration: none;
   /* The hole for the string is see-through, so it takes the row's own colour. */
-  background: radial-gradient(circle at 9px 50%, transparent 1.6px, var(--listed) 2.1px);
-  border-radius: 0 4px 4px 0;
-  clip-path: polygon(0 50%, 8px 0, 100% 0, 100% 100%, 8px 100%);
+  background: radial-gradient(circle at 6px 50%, transparent 1.3px, var(--listed) 1.8px);
+  border-radius: 0 3px 3px 0;
+  clip-path: polygon(0 50%, 5.5px 0, 100% 0, 100% 100%, 5.5px 100%);
 }
 
 .price-tag .asking:hover {
@@ -1942,21 +1943,20 @@ a.market-link:active {
 }
 
 .price-tag .behind {
-  height: calc(var(--tag-height) - 4px);
-  min-width: calc(7ch + 12px + var(--tuck));
+  min-width: calc(var(--part-width) + var(--tuck));
   margin-left: calc(-1 * var(--tuck));
-  padding: 0 5px 0 calc(var(--tuck) + 6px);
+  padding: 0 4px 0 calc(var(--tuck) + 6px);
   color: var(--listed-ink);
   background:
-    linear-gradient(to right, light-dark(rgb(60 44 0 / 32%), rgb(0 0 0 / 70%)) var(--tuck), transparent calc(var(--tuck) + 6px)),
+    linear-gradient(to right, light-dark(rgb(60 44 0 / 32%), rgb(0 0 0 / 70%)) var(--tuck), transparent calc(var(--tuck) + 5px)),
     var(--bg);
   border: 1px solid var(--rule-strong);
   border-left: 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 3px 3px 0;
 }
 
 .fb[data-rows='compact'] .price-tag {
-  --tag-height: 17px;
+  --tag-height: 15px;
 }
 
 .tag.listed {
