@@ -319,7 +319,7 @@ html[data-mobile] .bn-why .market-link { display: inline-block; padding: 10px 0;
 html[data-mobile] .bn-passed summary { padding: 10px 0; }
 
 /* The app's own update: a dot on Settings, and the row it leads to. */
-html[data-mobile] .nav .update-dot { position: absolute; top: 5px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: var(--signal); }
+html[data-mobile] .nav .update-dot { position: absolute; top: 5px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: #ffc400; }
 html[data-mobile] .app-update-error { color: var(--ink); }
 html[data-mobile] .app-update-track { height: 4px; margin-top: 12px; border-radius: 2px; background: var(--rule); overflow: hidden; }
 html[data-mobile] .app-update-track > div { height: 100%; background: var(--signal); }

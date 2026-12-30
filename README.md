@@ -104,7 +104,7 @@ Then click the reload arrow on flipbook in `chrome://extensions`. Your journal i
 
 ### On Android
 
-The app updates itself from this repo's [releases](https://github.com/linnathoncode/flipbook/releases). When you open it, it asks GitHub for a newer version, at most once an hour. If there is one, a dot shows on **Settings**, and **Update** is at the top of that page. Nothing is downloaded before you press it.
+The app updates itself from this repo's [releases](https://github.com/linnathoncode/flipbook/releases). When you open it, it asks GitHub for a newer version, at most once an hour. If there is one, a yellow dot shows on **Settings**, and **Update** is at the top of that page. Nothing is downloaded before you press it.
 
 The first time, Android asks you to allow flipbook to install apps. After that it installs the update and closes the app. On Android 12 and newer it usually does that without asking again. Your journal and your CSFloat sign-in stay.
 
