@@ -131,6 +131,8 @@ html[data-mobile] table.sheet tbody > tr.row {
   border: 1px solid var(--rule);
   border-radius: 12px;
 }
+/* The edge light sits on the checkbox cell, which cards don't have, so a listed card gets its line all round. */
+html[data-mobile] table.sheet tr.row[data-listed] { border-color: var(--listed); box-shadow: inset 0 0 0 0.5px var(--listed); }
 html[data-mobile] table.sheet tr.row.sel { border-color: var(--signal); box-shadow: inset 0 0 0 1px var(--signal); }
 html[data-mobile] table.sheet tr.row > td {
   display: block;
@@ -297,6 +299,11 @@ html[data-mobile] .titlebar > .title-actions > .sync { flex: 1 0 100%; width: 10
 /* A bare "Open" needs little room, so long names get it. */
 html[data-mobile] table.sheet tr.row.open:has(> td[data-col='net'] > .tag.open) > td[data-col='item'] { grid-column: 1 / span 4; }
 html[data-mobile] table.sheet tr.row.open:has(> td[data-col='net'] > .tag.open) > td[data-col='net'] { grid-column: 5; }
+/* The tag needs a little more than two columns on a narrow phone, so those two may grow; the name gives way.
+   Taps go through it to the card, whose details name both figures and link to the listing. */
+html[data-mobile] table.sheet tbody > tr.row[data-listed] { grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(min-content, 1fr)); }
+html[data-mobile] table.sheet .price-tag { --tag-height: 22px; font-size: 11.5px; pointer-events: none; }
+html[data-mobile] table.sheet .price-tag .behind { min-width: calc(6ch + 12px + var(--tuck)); }
 /* Holds have no profit figure up here, so the name takes the whole line. */
 html[data-mobile] table.sheet tr.row:not(:has(> td[data-col='net']:not(:empty))) > td[data-col='item'] { grid-column: 1 / -1; }
 

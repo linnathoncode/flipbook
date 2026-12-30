@@ -181,6 +181,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                 className={`row ${row.status} ${selected ? 'sel' : ''} ${expanded ? 'expanded' : ''}`}
                 aria-selected={selected}
                 data-outcome={outcome}
+                data-listed={row.listing ? true : undefined}
                 data-outcome-entry={asciiLines !== undefined ? true : undefined}
                 data-trade-hold={row.tradeHold ? true : undefined}
                 style={rowEntryAnimation ? { '--entry-delay': `${rowEntryAnimation.delay}ms` } as CSSProperties : undefined}
@@ -274,7 +275,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                     {row.percent !== undefined && <ProfitPercent percent={row.percent} detailed={detailed} />}
                     {row.listing && (
                       <ListedProfit listing={row.listing}>
-                        <RollingNumber value={row.listing.percent} text={formatPercent(row.listing.percent)} zero="0.0%" />
+                        <ProfitPercent percent={row.listing.percent} detailed={detailed} />
                       </ListedProfit>
                     )}
                   </td>
@@ -312,7 +313,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
             <td className={`n pl ${signClass(totals.net)}`}>
               {totals.net !== undefined && <RollingNumber value={totals.net} text={formatSignedMoney(totals.net)} zero="+$0.00" />}
               {expected?.expectedNet !== undefined && (
-                <span className={`est ${signClass(expected.expectedNet)}`} title="Expected profit if every listing sells at its asking price, after the fee">
+                <span className="est expected" title="Expected profit if every listing sells at its asking price, after the fee">
                   <RollingNumber value={expected.expectedNet} text={formatSignedMoney(expected.expectedNet)} zero="+$0.00" />
                 </span>
               )}
@@ -322,7 +323,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
             <td className={`n pl ${signClass(totals.weightedPercent)}`} title={expected ? undefined : 'Weighted profit over the cost of closed flips'}>
               {totals.weightedPercent !== undefined && <RollingNumber value={totals.weightedPercent} text={formatPercent(totals.weightedPercent)} zero="0.0%" />}
               {expected?.expectedPercent !== undefined && (
-                <span className={`est ${signClass(expected.expectedPercent)}`} title="Expected profit over what the listed items cost">
+                <span className="est expected" title="Expected profit over what the listed items cost">
                   <RollingNumber value={expected.expectedPercent} text={formatPercent(expected.expectedPercent)} zero="0.0%" />
                 </span>
               )}
