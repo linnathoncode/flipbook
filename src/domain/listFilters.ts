@@ -501,21 +501,34 @@ const SORT_VALUE: Record<SortKey, SortValue> = {
   nowPercent: (row) => row.quote?.percent,
 };
 
+/** What a column shows for a listed buy, which has no profit of its own yet. */
+const EXPECTED_VALUE: Partial<Record<SortKey, SortValue>> = {
+  net: (row) => row.listing?.net,
+  percent: (row) => row.listing?.percent,
+};
+
 /**
  * Rows with no value for the column (an open buy's net, a sticker's float) always sink to the bottom.
+ * By profit, listed buys come after everything sold, in order of what they'd make, so the two never mix.
  * Sorted by buy date, everything still unsold comes first, so what you're holding never hides under older flips.
  */
 export function sortRows(rows: SheetRow[], sort: Sort): SheetRow[] {
   const value = SORT_VALUE[sort.key];
   const direction = sort.descending ? -1 : 1;
   const openFirst = sort.key === 'bought';
+  const expected = EXPECTED_VALUE[sort.key];
   // Each key is computed once per row, not twice per comparison (the name key runs a regex).
-  const keyed = rows.map((row) => ({ row, open: row.status === 'open', v: value(row) }));
+  const keyed = rows.map((row) => {
+    const own = value(row);
+    const v = own ?? expected?.(row);
+    return { row, open: row.status === 'open', v, rank: own !== undefined ? 0 : v !== undefined ? 1 : 2 };
+  });
   keyed.sort((a, b) => {
     if (openFirst && a.open !== b.open) return a.open ? -1 : 1;
+    if (a.rank !== b.rank) return a.rank - b.rank;
     const left = a.v;
     const right = b.v;
-    if (left === undefined || right === undefined) return left === right ? 0 : left === undefined ? 1 : -1;
+    if (left === undefined || right === undefined) return 0;
     if (left < right) return -direction;
     if (left > right) return direction;
     return 0;
@@ -537,26 +550,36 @@ export interface RowTotals {
   nowPrice?: number;
   nowNet?: number;
   nowPercent?: number;
+  /** Listed buys at their asking price: what selling them all would net, and that over what they cost. */
+  expectedNet?: number;
+  expectedPercent?: number;
 }
 
-/** What the selected rows made, and what the priced open ones would make sold now. The two never add up into one figure. */
+/**
+ * What the selected rows made, what the listed ones would make at their asking price, and what the
+ * priced ones would make sold now. They never add up into one figure.
+ */
 export interface SelectionProfit {
   net?: number;
   percent?: number;
+  expectedNet?: number;
+  expectedPercent?: number;
   nowNet?: number;
   nowPercent?: number;
-  /** Rows in neither figure: open buys with no price, and sales with no buy. */
+  /** Rows in none of the figures: open buys neither listed nor priced, and sales with no buy. */
   uncounted: number;
 }
 
 export function selectionProfit(rows: SheetRow[]): SelectionProfit {
-  const { net, weightedPercent, nowNet, nowPercent } = totalRows(rows);
+  const { net, weightedPercent, expectedNet, expectedPercent, nowNet, nowPercent } = totalRows(rows);
   return {
     net,
     percent: weightedPercent,
+    expectedNet,
+    expectedPercent,
     nowNet,
     nowPercent,
-    uncounted: rows.filter((row) => row.status !== 'closed' && !row.quote).length,
+    uncounted: rows.filter((row) => row.status !== 'closed' && !row.quote && !row.listing).length,
   };
 }
 
@@ -572,6 +595,9 @@ export function totalRows(rows: SheetRow[]): RowTotals {
   const priced = rows.filter((row) => row.quote);
   const pricedCost = priced.reduce((sum, row) => sum + (row.buyPrice ?? 0), 0);
   const nowNet = priced.length ? priced.reduce((sum, row) => sum + row.quote!.net, 0) : undefined;
+  const listed = rows.filter((row) => row.listing);
+  const listedCost = listed.reduce((sum, row) => sum + (row.buyPrice ?? 0), 0);
+  const expectedNet = listed.length ? listed.reduce((sum, row) => sum + row.listing!.net, 0) : undefined;
   return {
     rows: rows.length,
     closed: closed.length,
@@ -584,5 +610,7 @@ export function totalRows(rows: SheetRow[]): RowTotals {
     nowPrice: total((row) => row.quote?.price),
     nowNet,
     nowPercent: nowNet !== undefined && pricedCost > 0 ? (nowNet / pricedCost) * 100 : undefined,
+    expectedNet,
+    expectedPercent: expectedNet !== undefined && listedCost > 0 ? (expectedNet / listedCost) * 100 : undefined,
   };
 }

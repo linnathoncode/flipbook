@@ -12,7 +12,7 @@
 
 ![flipbook Flips sheet](docs/flips-light.png)
 
-Pairs every CSFloat sale with its buy and shows your profit after fees. Trade holds, listings and current prices are in the same row.
+Pairs every CSFloat sale with its buy and shows your profit after fees. Trade holds, listings and current prices are in the same row. For an item you have listed, it shows the profit to expect if it sells at your asking price, after the fee.
 
 ### Holds
 

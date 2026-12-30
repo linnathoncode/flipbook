@@ -1870,7 +1870,7 @@ a.market-link:active {
   }
 }
 
-/* Under today's price in the Now column. */
+/* Under what the listing would make, in the Net profit column. */
 .est + .tag.listed {
   display: block;
   margin-top: 2px;

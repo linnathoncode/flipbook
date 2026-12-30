@@ -180,7 +180,16 @@ export function MarketPrices({ item, quote, onCheck, busy, disabled }: { item: I
 }
 
 export function NetCell({ row, onPickBuy }: { row: SheetRow; onPickBuy: () => void }) {
-  if (row.listing) return <ListedTag listing={row.listing} />;
+  if (row.listing) {
+    return (
+      <>
+        <ListedProfit listing={row.listing}>
+          <RollingNumber value={row.listing.net} text={formatSignedMoney(row.listing.net)} zero="+$0.00" />
+        </ListedProfit>
+        <ListedTag listing={row.listing} />
+      </>
+    );
+  }
   if (row.status === 'open') return <span className="tag open">Open</span>;
   if (row.ambiguous) return <button className="link" onClick={onPickBuy}>Pick buy</button>;
   if (row.status === 'sale') return <span className="tag open">No buy</span>;
@@ -188,17 +197,29 @@ export function NetCell({ row, onPickBuy }: { row: SheetRow; onPickBuy: () => vo
   return <RollingNumber value={row.net} text={formatSignedMoney(row.net)} zero="+$0.00" />;
 }
 
-/** An open buy that's up for sale: the asking price, and what it nets if it sells there. */
-export function ListedTag({ listing }: { listing: ListedFor }) {
+function listedHint(listing: ListedFor): string {
   const what = listing.auction ? 'Auction from' : 'Listed at';
-  const hint = `${what} ${formatMoney(listing.price)} since ${formatDate(listing.listedAt)}. Nets ${formatSignedMoney(listing.net)} (${formatPercent(listing.percent)}) if it sells there.`;
+  return `${what} ${formatMoney(listing.price)} since ${formatDate(listing.listedAt)}. Nets ${formatSignedMoney(listing.net)} (${formatPercent(listing.percent)}) after the fee if it sells there.`;
+}
+
+/** What a listed buy makes if it sells at its asking price. Muted like the other estimates, since nothing is sold yet. */
+export function ListedProfit({ listing, children }: { listing: ListedFor; children: ReactNode }) {
+  return (
+    <span className={`est ${signClass(listing.net)}`} title={`Expected profit. ${listedHint(listing)}`}>
+      {children}
+    </span>
+  );
+}
+
+/** An open buy that's up for sale, at its asking price. */
+export function ListedTag({ listing }: { listing: ListedFor }) {
   return (
     <a
       className="tag listed"
       href={`${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`}
       target="_blank"
       rel="noreferrer"
-      title={hint}
+      title={listedHint(listing)}
     >
       {listing.auction ? 'Auction' : 'Listed'} <RollingNumber value={listing.price} text={formatMoney(listing.price)} zero="$0.00" />
     </a>

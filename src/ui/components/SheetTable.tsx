@@ -5,7 +5,7 @@ import type { Entry, Selection } from '../useSelection';
 import { HoverCardProvider } from './HoverCard';
 import { isAfter, signClass, SortHeader } from './shared';
 
-import { Estimate, FlipMarketCell, FloatCell, ItemCell, MarketPrices, NetCell, PROFIT_BAR_LIMIT, ProfitPercent, type FlipPricing } from './SheetCells';
+import { Estimate, FlipMarketCell, FloatCell, ItemCell, ListedProfit, MarketPrices, NetCell, PROFIT_BAR_LIMIT, ProfitPercent, type FlipPricing } from './SheetCells';
 import { RollingNumber } from './RollingNumber';
 import { TradeDetails } from './TradeInspector';
 import { ENTRY_MARKS, tradeOutcome, useOutcomeEntry } from './useOutcomeEntry';
@@ -67,6 +67,8 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
       : pricedRows.length
         ? `${pricedRows.length} priced`
         : plural(allRows.length, 'row');
+  // Only when every row is listed, so the figure is never read as the total of rows it leaves out.
+  const expected = summaryRows.length > 0 && summaryRows.every((row) => row.listing) ? totals : undefined;
   const summaryScope = summaryRows.length < allRows.length ? ` of ${plural(allRows.length, 'row')}` : '';
   const header = { sort, onSort };
   // A listing alone doesn't add the price columns; on sheets without them it shows in the Net column.
@@ -270,6 +272,11 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                 {hasSales && (
                   <td className="n" data-col="percent">
                     {row.percent !== undefined && <ProfitPercent percent={row.percent} detailed={detailed} />}
+                    {row.listing && (
+                      <ListedProfit listing={row.listing}>
+                        <RollingNumber value={row.listing.percent} text={formatPercent(row.listing.percent)} zero="0.0%" />
+                      </ListedProfit>
+                    )}
                   </td>
                 )}
               </tr>
@@ -304,11 +311,21 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
           {showNet && (
             <td className={`n pl ${signClass(totals.net)}`}>
               {totals.net !== undefined && <RollingNumber value={totals.net} text={formatSignedMoney(totals.net)} zero="+$0.00" />}
+              {expected?.expectedNet !== undefined && (
+                <span className={`est ${signClass(expected.expectedNet)}`} title="Expected profit if every listing sells at its asking price, after the fee">
+                  <RollingNumber value={expected.expectedNet} text={formatSignedMoney(expected.expectedNet)} zero="+$0.00" />
+                </span>
+              )}
             </td>
           )}
           {hasSales && (
-            <td className={`n pl ${signClass(totals.weightedPercent)}`} title="Weighted profit over the cost of closed flips">
+            <td className={`n pl ${signClass(totals.weightedPercent)}`} title={expected ? undefined : 'Weighted profit over the cost of closed flips'}>
               {totals.weightedPercent !== undefined && <RollingNumber value={totals.weightedPercent} text={formatPercent(totals.weightedPercent)} zero="0.0%" />}
+              {expected?.expectedPercent !== undefined && (
+                <span className={`est ${signClass(expected.expectedPercent)}`} title="Expected profit over what the listed items cost">
+                  <RollingNumber value={expected.expectedPercent} text={formatPercent(expected.expectedPercent)} zero="0.0%" />
+                </span>
+              )}
             </td>
           )}
         </tr>

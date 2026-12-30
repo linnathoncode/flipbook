@@ -542,10 +542,11 @@ function SelectionBar({ count, profit, onMoveMenu, moveMenuOpen, onClear }: Sele
       <strong>{count} selected</strong>
       <div className="sel-profit">
         {profit.net !== undefined && <SelectionFigure label="Net profit" net={profit.net} percent={profit.percent} />}
+        {profit.expectedNet !== undefined && <SelectionFigure label="Expected if listings sell" net={profit.expectedNet} percent={profit.expectedPercent} estimate />}
         {profit.nowNet !== undefined && <SelectionFigure label="If sold now" net={profit.nowNet} percent={profit.nowPercent} estimate />}
         {profit.uncounted > 0 && (
           <span className="hint" title="Not sold yet, or sold with no buy on record">
-            {profit.net === undefined && profit.nowNet === undefined ? 'No profit yet' : `${profit.uncounted} with no profit yet`}
+            {profit.net === undefined && profit.expectedNet === undefined && profit.nowNet === undefined ? 'No profit yet' : `${profit.uncounted} with no profit yet`}
           </span>
         )}
       </div>

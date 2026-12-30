@@ -1,6 +1,7 @@
 import { buildJournalView } from '../src/domain/journal';
-import { filterRows, EMPTY_FILTER, sectionRows } from '../src/domain/listFilters';
+import { filterRows, EMPTY_FILTER, sectionRows, selectionProfit, sortRows, totalRows } from '../src/domain/listFilters';
 import { listedBuys, listingsInResponse, normalizeCsfloatListings, type CsfloatListing, type Listing } from '../src/domain/listings';
+import { buildFlip } from '../src/domain/profit';
 import { skin, sticker, trade } from './builders';
 
 const NOW = new Date('2026-10-15T12:00:00Z');
@@ -68,5 +69,61 @@ describe('listed rows', () => {
     expect(row.listing!.net).toBeCloseTo(4.7);
     expect(row.listing!.percent).toBeCloseTo(47);
     expect(filterRows(rows, { ...EMPTY_FILTER, result: 'listed' })).toEqual([row]);
+  });
+
+  it('expects exactly what the flip will show once it sells at that price', () => {
+    const crown = sticker('Sticker | Crown (Foil)');
+    for (const feeRate of [0, 0.02, 0.05]) {
+      for (const [cost, asking] of [[1000, 1500], [1000, 1010], [1000, 700], [333, 341]]) {
+        const buy = trade('buy', crown, '2026-10-01', cost);
+        const listed = listedBuys([buy], [listing(crown, asking)]);
+        const [row] = sectionRows({ flips: [], openBuys: [buy], sales: [] }, feeRate, NOW, { listed });
+        const sold = buildFlip({ sellId: 's', buyId: buy.id, confidence: 'exact' }, buy, trade('sell', crown, '2026-10-20', asking), feeRate);
+        expect(row.listing!.net).toBeCloseTo(sold.netProfit, 9);
+        expect(row.listing!.percent).toBeCloseTo(sold.profitPercent, 9);
+      }
+    }
+  });
+
+  /** A closed win (+$1.80), a closed loss (−$1.20), two listed buys (+$4.70, −$3.14) and one plain open buy. */
+  function sheet() {
+    const crown = sticker('Sticker | Crown (Foil)');
+    const titan = sticker('Sticker | Titan');
+    const [win, loss] = [1000, 1000].map((cents, i) => trade('buy', skin({ floatValue: 0.1 + i / 10 }), '2026-09-01', cents));
+    const wonSale = trade('sell', win.item, '2026-09-10', 1204.0816);
+    const lostSale = trade('sell', loss.item, '2026-09-11', 897.9592);
+    const up = trade('buy', crown, '2026-10-01', 1000);
+    const down = trade('buy', titan, '2026-10-02', 1000);
+    const idle = trade('buy', sticker('Sticker | Howling Dawn'), '2026-10-03', 1000);
+    const view = buildJournalView([win, loss, wonSale, lostSale, up, down, idle], [], 0.02);
+    const listed = listedBuys(view.openBuys, [listing(crown, 1500), listing(titan, 700)]);
+    const rows = sectionRows({ flips: view.flips, openBuys: view.openBuys, sales: [] }, 0.02, NOW, { listed });
+    const of = (id: string) => rows.find((row) => row.buy?.id === id)!;
+    return { rows, win: of(win.id), loss: of(loss.id), up: of(up.id), down: of(down.id), idle: of(idle.id) };
+  }
+
+  it('never counts as profit made: not in the net total, nor as a win or a loss', () => {
+    const { rows, win, loss, up, down } = sheet();
+    expect(totalRows(rows).net).toBeCloseTo(win.net! + loss.net!);
+    expect([up.net, down.net, up.percent, down.percent]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(filterRows(rows, { ...EMPTY_FILTER, result: 'win' })).toEqual([win]);
+    expect(filterRows(rows, { ...EMPTY_FILTER, result: 'loss' })).toEqual([loss]);
+  });
+
+  it('adds up what the listed rows would make, over what those rows cost', () => {
+    const { rows, up, down, idle } = sheet();
+    expect(totalRows(rows).expectedNet).toBeCloseTo(4.7 - 3.14);
+    expect(totalRows(rows).expectedPercent).toBeCloseTo(((4.7 - 3.14) / 20) * 100);
+    expect(totalRows([idle]).expectedNet).toBeUndefined();
+    expect(selectionProfit([up, down, idle])).toMatchObject({ net: undefined, nowNet: undefined, uncounted: 1 });
+    expect(selectionProfit([up]).expectedNet).toBeCloseTo(4.7);
+  });
+
+  it('sorts by profit with sold rows first, then listed ones by what they would make, then the rest', () => {
+    const { rows, win, loss, up, down, idle } = sheet();
+    for (const key of ['net', 'percent'] as const) {
+      expect(sortRows(rows, { key, descending: true })).toEqual([win, loss, up, down, idle]);
+      expect(sortRows(rows, { key, descending: false })).toEqual([loss, win, down, up, idle]);
+    }
   });
 });

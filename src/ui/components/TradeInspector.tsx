@@ -10,7 +10,7 @@ import { formatDate, formatDateTime, formatDays, formatFloat, formatMoney, forma
 import { FloatCurve } from './FloatCurve';
 import { HoverCardProvider } from './HoverCard';
 import { itemTitle, signClass } from './shared';
-import { Accessories, AdjustedFloatCell, Estimate, ListedTag, MarketActions, MarketPrices, MatchLabel, type FlipPricing } from './SheetCells';
+import { Accessories, AdjustedFloatCell, Estimate, ListedProfit, ListedTag, MarketActions, MarketPrices, MatchLabel, type FlipPricing } from './SheetCells';
 
 export function TradeInspector({
   row,
@@ -103,6 +103,9 @@ export function TradeDetails({
       </span>
     ) : null],
     ['Listing', row.listing && <ListedTag listing={row.listing} />],
+    ['Expected profit', row.listing && (
+      <ListedProfit listing={row.listing}>{formatSignedMoney(row.listing.net)} ({formatPercent(row.listing.percent)})</ListedProfit>
+    )],
     ['Match', <MatchLabel row={row} />],
     ['If sold now', quote && <Estimate quote={quote} signed={quote.net}>{formatSignedMoney(quote.net)} ({formatPercent(quote.percent)})</Estimate>],
   ];
