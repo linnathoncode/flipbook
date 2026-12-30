@@ -20,6 +20,8 @@ import type { Item } from '../domain/types';
 import { isSignedIn, phoneFolder, showLogin } from './csfloatTab';
 import { clearSample, usingSample } from './sample';
 
+export { appUpdate } from './update';
+
 const SIGNED_OUT = 'Not signed in to CSFloat.';
 
 const journalListeners = new Set<() => void>();

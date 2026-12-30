@@ -317,3 +317,9 @@ html[data-mobile] .bn-controls > .btn { flex: 1 0 100%; justify-content: center;
 html[data-mobile] .bn-why p { font-size: 13.5px; }
 html[data-mobile] .bn-why .market-link { display: inline-block; padding: 10px 0; font-size: 14px; }
 html[data-mobile] .bn-passed summary { padding: 10px 0; }
+
+/* The app's own update: a dot on Settings, and the row it leads to. */
+html[data-mobile] .nav .update-dot { position: absolute; top: 5px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: #ffc400; }
+html[data-mobile] .app-update-error { color: var(--ink); }
+html[data-mobile] .app-update-track { height: 4px; margin-top: 12px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+html[data-mobile] .app-update-track > div { height: 100%; background: var(--signal); }
