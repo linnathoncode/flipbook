@@ -1,5 +1,5 @@
 import { buildJournalView } from '../src/domain/journal';
-import { bestSpot, profitColumns } from '../src/domain/profitColumns';
+import { profitColumns } from '../src/domain/profitColumns';
 import { skin, trade } from './builders';
 
 const NOW = new Date('2027-01-02T13:00:00');
@@ -29,18 +29,5 @@ describe('profitColumns', () => {
     expect(profitColumns([flip('2026-11-10T10:00')], 'all', NOW).map(({ start }) => day(start))).toEqual(['2026-11-1', '2026-12-1', '2027-1-1']);
     expect(profitColumns([flip('2024-03-10T10:00')], 'all', NOW).map(({ start }) => day(start))).toEqual(['2024-1-1', '2025-1-1', '2026-1-1', '2027-1-1']);
     expect(profitColumns([], 'all', NOW)).toEqual([]);
-  });
-});
-
-describe('bestSpot', () => {
-  const cell = (tier: string, count: number, roi: number | undefined) => ({ tier, count, roi, sellIds: [] });
-  const rows = (...cells: ReturnType<typeof cell>[]) => [{ wear: 'FT', cells }] as unknown as Parameters<typeof bestSpot>[0];
-
-  it('ignores ranges with too few flips to trust', () => {
-    expect(bestSpot(rows(cell('<$5', 1, 90), cell('$5–15', 8, 12), cell('$15–50', 9, 7)))).toMatchObject({ wear: 'FT', tier: '$5–15', count: 8 });
-  });
-
-  it('names none when nothing made money', () => {
-    expect(bestSpot(rows(cell('<$5', 20, -3), cell('$5–15', 0, undefined)))).toBeUndefined();
   });
 });

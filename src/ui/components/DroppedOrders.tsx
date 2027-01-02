@@ -22,7 +22,8 @@ export function DroppedOrders({ dropped, onChange, onResult }: Props) {
   );
 }
 
-function DroppedOrderRow({ dropped, onChange, onResult }: { dropped: DroppedOrder } & Omit<Props, 'dropped'>) {
+/** What the buttons of a dropped order do. The phone draws its own card around them. */
+export function useDroppedOrder({ dropped, onChange, onResult }: { dropped: DroppedOrder } & Omit<Props, 'dropped'>) {
   const [busy, setBusy] = useState(false);
   const run = async (work: () => Promise<string | undefined>) => {
     setBusy(true);
@@ -50,6 +51,11 @@ function DroppedOrderRow({ dropped, onChange, onResult }: { dropped: DroppedOrde
 
   const placing = busy || dropped.status === 'placing';
   const offered = dropped.status !== 'unsure' && canPutBack(dropped);
+  return { placing, offered, putBack, dismiss };
+}
+
+function DroppedOrderRow({ dropped, onChange, onResult }: { dropped: DroppedOrder } & Omit<Props, 'dropped'>) {
+  const { placing, offered, putBack, dismiss } = useDroppedOrder({ dropped, onChange, onResult });
   return (
     <div className="dropped-order">
       <div role="status">

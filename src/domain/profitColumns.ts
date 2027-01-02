@@ -1,5 +1,5 @@
 /** Profit over time as a handful of columns: a week each, or a month each for the whole history. */
-import type { AnalyticsPeriod, SweetSpotRow } from './analytics';
+import type { AnalyticsPeriod } from './analytics';
 import type { Flip } from './profit';
 
 export interface ProfitColumn {
@@ -43,23 +43,4 @@ function longStarts(flips: Flip[], now: Date): Date[] {
   const months = (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth() + 1;
   if (months > MAX_MONTHS) return Array.from({ length: now.getFullYear() - first.getFullYear() + 1 }, (_, i) => new Date(first.getFullYear() + i, 0));
   return Array.from({ length: Math.max(1, months) }, (_, i) => new Date(first.getFullYear(), first.getMonth() + i));
-}
-
-/** Fewer flips than this can be luck. */
-const SPOT_MIN = 5;
-
-export interface BestSpot {
-  wear: string;
-  tier: string;
-  count: number;
-  roi: number;
-  sellIds: string[];
-}
-
-/** The wear and price range that has paid best, if it has enough flips behind it and made money. */
-export function bestSpot(rows: SweetSpotRow[]): BestSpot | undefined {
-  return rows
-    .flatMap(({ wear, cells }) => cells.map(({ tier, count, roi, sellIds }) => ({ wear, tier, count, roi: roi ?? 0, sellIds })))
-    .filter(({ count, roi }) => count >= SPOT_MIN && roi > 0)
-    .sort((a, b) => b.roi - a.roi)[0];
 }

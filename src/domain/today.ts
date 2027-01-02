@@ -120,16 +120,65 @@ export function newsSince(events: TodayEvent[], since: string): News {
   return { ...soldIn(fresh), bought: count('bought'), unlocked: count('unlocked'), listed: count('listed'), quiet: fresh.length === 0 };
 }
 
-/** The shortest of these spans that has a sale in it, so a slow week still opens on a figure. */
-const RECENT_DAYS = [7, 30, 90] as const;
+/** Calendar days, today included: a week, a month, or 13 weeks. */
+const SPANS = [7, 30, 91] as const;
+export type Span = (typeof SPANS)[number];
 
-export function recentProfit(events: TodayEvent[], now: Date): { days: number; sold: number; net: number } | undefined {
-  for (const days of RECENT_DAYS) {
-    const from = now.getTime() - days * DAY_MS;
-    const { sold, net } = soldIn(events.filter((event) => event.counted && Date.parse(event.at) > from));
+const spanStart = (span: Span, now: Date) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - (span - 1));
+const counts = (event: TodayEvent) => event.kind === 'sold' && event.counted && event.row.net !== undefined;
+
+/** Over the shortest span that has a sale in it, so a slow week still opens on a figure. */
+export function recentProfit(events: TodayEvent[], now: Date): { days: Span; sold: number; net: number } | undefined {
+  for (const days of SPANS) {
+    const from = spanStart(days, now).getTime();
+    const { sold, net } = soldIn(events.filter((event) => event.counted && Date.parse(event.at) >= from));
     if (net !== undefined) return { days, sold, net };
   }
   return undefined;
+}
+
+export interface StripBar {
+  /** The day it covers, or the first of its seven. */
+  start: Date;
+  net: number;
+  /** The part of it that the headline counts: all of it, or what sold since the last visit. */
+  fresh: number;
+}
+
+/** The shortest span that reaches back to the last visit. */
+export const spanSince = (since: string, now: Date): Span => SPANS.find((span) => spanStart(span, now).getTime() <= Date.parse(since)) ?? 91;
+
+/** Profit by day, oldest first, or by week over the longest span. The fresh parts add up to the headline. */
+export function profitStrip(events: TodayEvent[], span: Span, now: Date, since?: string): StripBar[] {
+  const from = spanStart(span, now);
+  const each = span > 31 ? 7 : 1;
+  const bars = Array.from({ length: span / each }, (_, i): StripBar => ({ start: new Date(from.getFullYear(), from.getMonth(), from.getDate() + i * each), net: 0, fresh: 0 }));
+  for (const event of events.filter(counts)) {
+    const isFresh = since === undefined || Date.parse(event.at) > Date.parse(since);
+    const index = Math.floor((span - 1 - daysBefore(event.at, now)) / each);
+    // A visit longer ago than the longest span still counts in full, in the first bar.
+    const bar = bars[index] ?? (isFresh && since !== undefined ? bars[0] : undefined);
+    if (!bar) continue;
+    bar.net += event.row.net!;
+    if (isFresh) bar.fresh += event.row.net!;
+  }
+  return bars;
+}
+
+export interface Unlocks {
+  /** Today and the next seven days. */
+  days: { date: Date; rows: SheetRow[] }[];
+  /** Locked for longer than that. */
+  later: SheetRow[];
+}
+
+const AHEAD_DAYS = 8;
+
+export function unlocksAhead(rows: SheetRow[], now: Date): Unlocks {
+  const days = Array.from({ length: AHEAD_DAYS }, (_, i) => ({ date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + i), rows: [] as SheetRow[] }));
+  const later: SheetRow[] = [];
+  for (const row of byStage(rows.filter((candidate) => stageOf(candidate) === 'locked'))) (days[-daysBefore(row.tradeHold!.until, now)]?.rows ?? later).push(row);
+  return { days, later };
 }
 
 export interface Visit {

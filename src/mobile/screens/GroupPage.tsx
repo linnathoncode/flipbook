@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { sortRows, totalRows, type SheetRow } from '../../domain/listFilters';
-import { signClass } from '../../ui/components/shared';
-import { formatPercent, formatSignedMoney, plural } from '../../ui/format';
+import { isWin } from '../../domain/profit';
+import { FlipTotals } from './FlipTotals';
 import { Page } from './parts';
 import type { FlipGroup } from './ProfitScreen';
 import { RowList } from './RowList';
@@ -13,12 +13,12 @@ export function GroupPage({ group, flips, now, onBack, onOpen }: { group: FlipGr
     return sortRows(flips.filter((row) => row.status === 'closed' && row.sell && ids.has(row.sell.id)), { key: 'sold', descending: true });
   }, [group, flips]);
   const { net, closed, weightedPercent } = totalRows(rows);
+  const wins = rows.filter((row) => row.net !== undefined && isWin(row.net)).length;
   return (
     <Page label={group.label} onBack={onBack}>
       <h1>{group.label}</h1>
       {net !== undefined && (
-        <div className="summary"><b className={`n big ${signClass(net)}`}>{formatSignedMoney(net)}</b>
-          <span>{plural(closed, 'flip')}{weightedPercent !== undefined && `, ${formatPercent(weightedPercent)} on what they cost`}</span></div>
+        <div className="summary"><FlipTotals net={net} percent={weightedPercent} wins={wins} flips={closed} /></div>
       )}
       {rows.length > 0 ? <RowList rows={rows} now={now} figure="profit" onOpen={onOpen} /> : <p className="nothing">None of these trades are in Flips anymore.</p>}
     </Page>

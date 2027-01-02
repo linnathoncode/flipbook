@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { deleteFolder, renameFolder } from '../../app/actions';
 import { HOLDS_ID, isDefaultFolder, OTHER_ID, type Folder } from '../../domain/folders';
 import { activeFilterCount, EMPTY_FILTER, filterRows, isUnfiltered, selectionProfit, sortRows, totalRows, type ListFilter, type SheetRow, type Sort } from '../../domain/listFilters';
 import { isWin } from '../../domain/profit';
-import { byStage } from '../../domain/today';
+import { byStage, stageOf } from '../../domain/today';
 import { Icon } from '../../ui/components/Icon';
 import { Filters, sheetSortAvailable, SORT_OPTIONS } from '../../ui/components/SheetScreen';
 import { signClass } from '../../ui/components/shared';
 import type { SyncProps } from '../../ui/components/TitleBar';
-import { formatMoney, formatPercent, formatSignedMoney, formatTimeAgo, plural } from '../../ui/format';
+import { formatMoney, formatSignedMoney, formatTimeAgo, plural } from '../../ui/format';
 import { usePreference } from '../../ui/usePreference';
 import { useBack } from '../back';
 import { FIGURE_LABEL, FIGURES, type Figure, type ListKind } from '../words';
+import { Split } from './charts';
+import { FlipTotals } from './FlipTotals';
 import { RowList } from './RowList';
-import { Glyph } from './parts';
+import { Glyph } from './Glyph';
 
 /** Open and sold items of the Flips sheet are separate lists here; every folder is one list. */
 export type ListId = 'open' | 'sold' | (string & {});
@@ -114,7 +116,7 @@ export function ItemsScreen({ lists, listId, onList, filter, onFilter, now, sinc
         <label>
           <span className="sr">Order</span>
           <select value={sort === STAGE ? STAGE : sort.key} onChange={(event) => sortBy(event.target.value)}>
-            {list.kind === 'open' && <option value={STAGE}>Listed, ready, locked</option>}
+            {list.kind === 'open' && <option value={STAGE}>By step</option>}
             {options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>
@@ -135,7 +137,7 @@ export function ItemsScreen({ lists, listId, onList, filter, onFilter, now, sinc
       )}
       {shown.length > 0 ? (
         <RowList key={`${list.id}:${JSON.stringify(sort)}`} rows={shown} now={now} since={since} figure={figure} kept={list.kind === 'holds'}
-          byMonth={sort !== STAGE && sort.key === 'sold'} picked={picked}
+          byMonth={sort !== STAGE && sort.key === 'sold'} byStage={sort === STAGE} picked={picked}
           onOpen={(row) => (picking ? toggle(row) : onOpen(row))} onHold={toggle} />
       ) : (
         <p className="nothing">{narrowed ? 'Nothing matches.' : emptyWords(list)}</p>
@@ -176,7 +178,7 @@ function emptyWords({ id, kind }: ItemList): string {
   return 'This folder is empty. Hold an item in another list to pick it, then move it here.';
 }
 
-/** One or two lines of totals, different for each list. */
+/** Totals, drawn for the kind of list it is. */
 function ListSummary({ list, sync, onMoveSoldToFlips, onChange, onGone }: {
   list: ItemList; sync: SyncProps; onChange: () => Promise<void>; onGone: () => void;
 } & RowActions) {
@@ -188,16 +190,19 @@ function ListSummary({ list, sync, onMoveSoldToFlips, onChange, onGone }: {
 
   if (kind === 'open') {
     return (
-      <p className="summary"><b className="n">{formatMoney(cost)}</b> in {plural(open.length, 'item')}
-        {totals.expectedNet !== undefined && <>, <b className="n expected">{formatSignedMoney(totals.expectedNet)}</b> if what's listed sells</>}</p>
+      <div className="summary">
+        <Big money={formatMoney(cost)} words="in unsold items" />
+        <Split parts={(['listed', 'ready', 'locked'] as const).map((stage) => ({ tone: stage, size: open.filter((row) => stageOf(row) === stage).reduce((sum, row) => sum + (row.buyPrice ?? 0), 0) }))} />
+      </div>
     );
   }
   if (kind === 'sold') {
     if (totals.net === undefined) return null;
     const wins = rows.filter((row) => row.net !== undefined && isWin(row.net)).length;
     return (
-      <p className="summary"><b className={`n big ${signClass(totals.net)}`}>{formatSignedMoney(totals.net)}</b>
-        <span>{plural(totals.closed, 'flip')}, {Math.round((wins / totals.closed) * 100)}% won{totals.weightedPercent !== undefined && `, ${formatPercent(totals.weightedPercent)} on what they cost`}</span></p>
+      <div className="summary">
+        <FlipTotals net={totals.net} percent={totals.weightedPercent} wins={wins} flips={totals.closed} />
+      </div>
     );
   }
   if (folder?.id === OTHER_ID) {
@@ -207,25 +212,33 @@ function ListSummary({ list, sync, onMoveSoldToFlips, onChange, onGone }: {
   return folder && !isDefaultFolder(folder.id) ? <FolderSummary folder={folder} rows={rows} net={totals.net} onChange={onChange} onGone={onGone} /> : null;
 }
 
+/** The list's main figure, with what it means for screen readers. */
+function Big({ money, words, beside }: { money: string; words: string; beside?: ReactNode }) {
+  return <p className="big-line"><b className="n big">{money}<span className="sr"> {words}</span></b>{beside}</p>;
+}
+
 function HoldsSummary({ open, sold, cost, sync, onMoveSoldToFlips }: { open: SheetRow[]; sold: SheetRow[]; cost: number; sync: SyncProps } & RowActions) {
   const { nowPrice, nowNet } = totalRows(open);
   const priced = open.filter((row) => row.quote);
   const oldest = priced.map((row) => row.quote!.fetchedAt).sort()[0];
   const paused = sync.pricesPausedUntil !== undefined && Date.parse(sync.pricesPausedUntil) > Date.now();
   const busy = sync.syncState.kind === 'syncing' || sync.pricing !== undefined || sync.rowPricing;
-  const longest = open.reduce((days, row) => Math.max(days, row.held ?? 0), 0);
   const status = sync.pricing ? `Pricing ${sync.pricing.done} of ${sync.pricing.total}`
     : paused ? 'CSFloat asked for a break; prices resume soon'
       : !oldest ? 'Not priced yet'
         : `${priced.length === open.length ? 'Priced' : `${priced.length} of ${open.length} priced`} ${formatTimeAgo(oldest)}`;
   return (
     <div className="summary">
-      {nowPrice !== undefined && <b className="n big">{formatMoney(nowPrice)}</b>}
-      <span>
-        {nowPrice === undefined ? `${plural(open.length, 'item')}, ` : 'worth now, '}paid {formatMoney(cost)}
-        {nowNet !== undefined && <>, <b className={`n ${signClass(nowNet)}`}>{formatSignedMoney(nowNet)}</b> if sold now</>}
-        {open.length > 0 && `, longest held ${plural(longest, 'day')}`}
-      </span>
+      {nowPrice === undefined ? <Big money={formatMoney(cost)} words="paid" /> : (
+        <>
+          <Big money={formatMoney(nowPrice)} words="worth now" beside={nowNet !== undefined && <span className={`n ${signClass(nowNet)}`}>{formatSignedMoney(nowNet)}<span className="sr"> if sold now</span></span>} />
+          <div className="versus">
+            {[{ label: 'Paid', amount: cost }, { label: 'Now', amount: nowPrice }].map(({ label, amount }) => (
+              <div key={label}><span>{label}</span><i aria-hidden="true"><i className={label.toLowerCase()} style={{ width: `${(amount / Math.max(cost, nowPrice, 0.01)) * 100}%` }} /></i><span className="n">{formatMoney(amount)}</span></div>
+            ))}
+          </div>
+        </>
+      )}
       <div className="summary-actions">
         <span className="quiet" role="status">{status}</span>
         {open.length > 0 && <button type="button" className="more" disabled={busy || paused} onClick={sync.onRefreshPrices}>Refresh prices</button>}
@@ -267,8 +280,8 @@ function PickBar({ rows, all, onAll, onMove, onClear }: { rows: SheetRow[]; all:
       <button type="button" className="icon-btn" onClick={onClear} aria-label="Stop picking"><Glyph name="close" /></button>
       <div>
         <strong>{rows.length} picked</strong>
-        {net !== undefined && <span><b className={`n ${signClass(net)}`}>{formatSignedMoney(net)}</b> made</span>}
-        {expectedNet !== undefined && <span><b className="n expected">{formatSignedMoney(expectedNet)}</b> if listings sell</span>}
+        {net !== undefined && <span><b className={`n ${signClass(net)}`}>{formatSignedMoney(net)}</b><span className="sr"> made</span></span>}
+        {expectedNet !== undefined && <span><b className="n expected">{formatSignedMoney(expectedNet)}</b><Glyph name="listed" /><span className="sr"> if listings sell</span></span>}
         {nowNet !== undefined && <span><b className="n">{formatSignedMoney(nowNet)}</b> if sold now</span>}
         {uncounted > 0 && <span className="quiet">{uncounted === rows.length ? 'No profit yet' : `${uncounted} with no profit yet`}</span>}
       </div>

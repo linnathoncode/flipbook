@@ -8,24 +8,9 @@ import { SteamImage } from '../../ui/components/SheetCells';
 import type { SyncProps } from '../../ui/components/TitleBar';
 import { formatTimeAgo } from '../../ui/format';
 import { rarityColor } from '../../ui/rarity';
-import { phoneName, rowFigure, rowStatus, type Figure } from '../words';
-
-const glyphs = {
-  today: <path d="M9 6h11M9 12h11M9 18h7M4.500 6h.01M4.500 12h.01M4.500 18h.01" />,
-  items: <path d="m4 8 8-4 8 4v8l-8 4-8-4zm0 0 8 4 8-4m-8 4v8" />,
-  profit: <path d="M4 20h16M7 16v-5m5 5V5m5 11V9" />,
-  back: <path d="m15 5-7 7 7 7" />,
-  out: <path d="M8 16 17 7M9 7h8v8" />,
-  move: <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm6 6h5m0 0-2-2m2 2-2 2" />,
-  close: <path d="m6 6 12 12M18 6 6 18" />,
-  check: <path d="m5 12 5 5 9-10" />,
-  next: <path d="m9 5 7 7-7 7" />,
-  sync: <path d="M19 8a8 8 0 0 0-14-1m0-3v3.500h3.500M5 16a8 8 0 0 0 14 1m0 3v-3.500h-3.500" />,
-} as const;
-
-export function Glyph({ name }: { name: keyof typeof glyphs }) {
-  return <svg className="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{glyphs[name]}</svg>;
-}
+import { phoneName, rowFigure, rowMark, rowStatus, shortAgo, type Figure } from '../words';
+import { LockRing } from './charts';
+import { Glyph } from './Glyph';
 
 export function Picture({ item, large = false }: { item: Item; large?: boolean }) {
   return (
@@ -42,6 +27,8 @@ interface ItemRowProps {
   isNew?: boolean;
   /** In Holds, where an item isn't waiting to be listed. */
   kept?: boolean;
+  /** The longest hold in the list, which the others are measured against. */
+  longest?: number;
   onOpen: () => void;
   /** Holding a row picks it, and then taps pick more. */
   onHold?: () => void;
@@ -49,12 +36,13 @@ interface ItemRowProps {
   picked?: boolean;
 }
 
-export function ItemRow({ row, now, figure, isNew, kept, onOpen, onHold, picking, picked }: ItemRowProps) {
+export function ItemRow({ row, now, figure, isNew, kept, longest, onOpen, onHold, picking, picked }: ItemRowProps) {
   const name = phoneName(row.item, (row.sell ?? row.buy)?.source);
   const status = rowStatus(row, now, kept);
-  const { text, tone } = rowFigure(row, figure);
+  const { text, tone, icon } = rowFigure(row, figure);
   return (
     <button type="button" className="item-row" aria-pressed={picking ? Boolean(picked) : undefined} onClick={onOpen}
+      aria-label={[name.main, name.kind, status.text, icon ? `${icon} for ${text}` : text, isNew && 'new since you last looked'].filter(Boolean).join(', ')}
       onContextMenu={onHold && ((event) => {
         event.preventDefault();
         onHold();
@@ -64,25 +52,46 @@ export function ItemRow({ row, now, figure, isNew, kept, onOpen, onHold, picking
         {picked && <span className="picked"><Glyph name="check" /></span>}
       </span>
       <span className="item-words">
-        <span className="item-name">{name.main}{isNew && <i className="new-dot" role="img" aria-label="New since you last looked" />}</span>
-        <span className="item-sub">{name.kind && `${name.kind}, `}<span className={status.tone}>{status.text}</span></span>
+        <span className="item-name">{name.main}{isNew && <i className="new-dot" />}</span>
+        <span className="item-sub"><span>{name.kind}</span><RowMark row={row} now={now} kept={kept} longest={longest} /></span>
       </span>
-      <span className={`figure ${tone}`}>{text}</span>
+      <span className={`figure ${tone}`}>{icon && <Glyph name={icon} />}{text}</span>
     </button>
   );
 }
 
-/** When it last synced, or why it couldn't. Pressing it syncs. */
-export function SyncLine({ sync }: { sync: SyncProps }) {
-  const { syncState, lastSyncAt, lastSyncError, rowPricing, onSync } = sync;
-  if (syncState.kind === 'syncing') return <p className="sync-line has-signal" role="status"><Signal /> Syncing with CSFloat</p>;
-  const error = syncState.kind === 'failed' ? syncState.error : lastSyncError;
+/** Where the item stands, drawn. The row's label has it in words. */
+function RowMark({ row, now, kept, longest }: Pick<ItemRowProps, 'row' | 'now' | 'kept' | 'longest'>) {
+  const mark = rowMark(row, now, kept);
+  switch (mark.kind) {
+    case 'locked':
+    case 'clears': return <span className="mark notice"><LockRing share={mark.share} />{mark.text}</span>;
+    case 'ready': return <span className="mark strong"><Glyph name="ready" /></span>;
+    case 'listed': return <span className="mark"><Glyph name="listed" />{mark.text}</span>;
+    case 'auction': return <span className="mark"><Glyph name="listed" />auction {mark.text}</span>;
+    case 'pending': return <span className="mark notice"><Glyph name="clock" />{mark.text}</span>;
+    case 'held': return <span className="mark held"><i><i style={{ width: `${Math.max(4, ((row.held ?? 0) / (longest || 1)) * 100)}%` }} /></i>{mark.text}</span>;
+    case 'trade': return <span className="mark n">{mark.from}<Glyph name="to" />{mark.to}</span>;
+    case 'words': return <span className={mark.tone}>{mark.text}</span>;
+  }
+}
+
+/** How long ago it synced. Pressing it syncs. */
+export function SyncButton({ sync, now }: { sync: SyncProps; now: Date }) {
+  const { syncState, lastSyncAt, rowPricing, onSync } = sync;
+  const busy = syncState.kind === 'syncing';
   return (
-    <button type="button" className={error ? 'sync-line failed' : 'sync-line'} onClick={onSync} disabled={rowPricing}>
-      <Glyph name="sync" />
-      <span role="status">{error ? `Sync didn't finish: ${error} Tap to try again.` : lastSyncAt ? `Synced ${formatTimeAgo(lastSyncAt)}` : 'Not synced with CSFloat yet'}</span>
+    <button type="button" className="sync-btn" onClick={onSync} disabled={busy || rowPricing}>
+      <span className="sr" role="status">{busy ? 'Syncing with CSFloat' : lastSyncAt ? `Synced ${formatTimeAgo(lastSyncAt)}. Sync now` : 'Not synced yet. Sync now'}</span>
+      {busy ? <Signal /> : <><Glyph name="sync" />{lastSyncAt && <span aria-hidden="true">{shortAgo(lastSyncAt, now)}</span>}</>}
     </button>
   );
+}
+
+/** Why the last sync didn't finish, which needs words. */
+export function SyncProblem({ sync: { syncState, lastSyncError, onSync } }: { sync: SyncProps }) {
+  const error = syncState.kind === 'syncing' ? undefined : syncState.kind === 'failed' ? syncState.error : lastSyncError;
+  return error ? <button type="button" className="sync-problem" onClick={onSync}>Sync didn't finish: {error} Tap to try again.</button> : null;
 }
 
 /** A page that opens over the tabs. */

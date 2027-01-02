@@ -2,7 +2,7 @@ import { buildJournalView } from '../src/domain/journal';
 import { sectionRows, type SheetRow } from '../src/domain/listFilters';
 import { listedBuys } from '../src/domain/listings';
 import { goBack, onBack } from '../src/mobile/back';
-import { dayName, itemStory, newsWords, phoneDate, phoneName, rowFigure, rowStatus, sinceWords, unlockWhen } from '../src/mobile/words';
+import { dayName, itemStory, moneyParts, newsWords, phoneDate, phoneName, rowFigure, rowMark, rowStatus, shortAgo, sinceWords, timeLeft, unlockWhen } from '../src/mobile/words';
 import type { Trade } from '../src/domain/types';
 import { skin, sticker, trade } from './builders';
 
@@ -66,14 +66,43 @@ describe('a row on the phone', () => {
     const sell = trade('sell', buy.item, at('2026-12-30T10:00'), 900);
     expect(rowFigure(rows([buy, sell])[0]!, 'profit')).toEqual({ text: '−$1.18', tone: 'neg' });
     expect(rowFigure(rows([buy], buy)[0]!, 'profit')).toEqual({ text: '+$4.70', tone: 'expected' });
-    expect(rowFigure(rows([buy])[0]!, 'profit')).toEqual({ text: 'paid $10.00', tone: 'quiet' });
+    expect(rowFigure(rows([buy])[0]!, 'profit')).toEqual({ text: '$10.00', tone: 'quiet', icon: 'bought' });
+  });
+
+  it('draws a hold as a ring that fills up over its week', () => {
+    expect(rowMark(rows([bought('2027-01-04T01:00')])[0]!, NOW)).toEqual({ kind: 'locked', text: '2d', share: 1 - 36 / (7 * 24) });
+    expect(rowMark(rows([bought('2027-01-20T13:00')])[0]!, NOW)).toMatchObject({ kind: 'locked', share: 0 });
+  });
+
+  it('draws the other steps to a sale', () => {
+    const buy = bought();
+    expect(rowMark(rows([buy], buy)[0]!, NOW)).toEqual({ kind: 'listed', text: '3d' });
+    expect(rowMark(rows([buy])[0]!, NOW)).toEqual({ kind: 'ready' });
+    expect(rowMark(rows([buy])[0]!, NOW, true)).toEqual({ kind: 'held', text: '13d' });
+    expect(rowMark(rows([buy, trade('sell', buy.item, at('2026-12-30T10:00'), 900)])[0]!, NOW)).toEqual({ kind: 'trade', from: '$10.00', to: '$9.00' });
+  });
+
+  it('counts down in days, hours, then minutes', () => {
+    expect(['2027-01-04T13:00', '2027-01-03T02:30', '2027-01-02T13:35', '2027-01-02T12:00'].map((until) => timeLeft(at(until), NOW))).toEqual(['2d', '14h', '35m', '1m']);
+    expect(['2027-01-02T12:59:40', '2027-01-02T12:15', '2027-01-02T09:00', '2026-12-30T13:00'].map((then) => shortAgo(at(then), NOW))).toEqual(['now', '45m', '4h', '3d']);
+  });
+
+  it('splits a sale into what comes back, the fee and the rest', () => {
+    const buy = bought();
+    const sum = (row: SheetRow) => moneyParts(row)!.reduce((total, { amount }) => total + amount, 0);
+    const won = rows([buy], buy)[0]!;
+    expect(moneyParts(won)!.map(({ label, tone }) => [label, tone])).toEqual([['Paid', 'paid'], ['Fee', 'fee'], ['Yours', 'expected']]);
+    expect(sum(won)).toBeCloseTo(15);
+    const lost = rows([buy, trade('sell', buy.item, at('2026-12-30T10:00'), 900)])[0]!;
+    expect(moneyParts(lost)!.map(({ label, amount }) => [label, Number(amount.toFixed(2))])).toEqual([['Back', 8.82], ['Lost', 1.18]]);
+    expect(moneyParts(rows([buy])[0]!)).toBeUndefined();
   });
 
   it('tells a sold item and a listed one as a story', () => {
     const buy = bought('2026-12-27T10:00');
     expect(itemStory(rows([buy], buy)[0]!, NOW).map(({ label, value }) => [label, value])).toEqual([['Bought', '$10.00'], ['Unlocked', undefined], ['Listed', '$15.00'], ['If it sells there', '+$4.70']]);
     const sell = trade('sell', buy.item, at('2026-12-30T10:00'), 1500);
-    expect(itemStory(rows([buy, sell])[0]!, NOW).map(({ label, detail }) => [label, detail])).toEqual([['Bought', 'Dec 20'], ['Sold', 'Dec 30, held 10 days'], ['You made', 'After the $0.30 fee']]);
+    expect(itemStory(rows([buy, sell])[0]!, NOW).map(({ label, detail }) => [label, detail])).toEqual([['Bought', 'Dec 20'], ['Sold', 'Dec 30, held 10 days'], ['You made', undefined]]);
   });
 });
 

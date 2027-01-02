@@ -37,20 +37,20 @@ function setup(trades: Trade[], since?: string, dropped: unknown[] = []) {
 describe('the phone\'s Today screen', () => {
   it('opens on what sold since the last visit', () => {
     const { page } = setup([...flip(0.1, '2027-01-02T09:00'), crown], at('2027-01-01T22:00'));
-    expect(page).toMatch(/^ \+\$4\.70 since last night: 1 sold /);
+    expect(page).toMatch(/^ \+\$4\.70 since last night New since last night: 1 sold\. /);
   });
 
   it('still has something to show on a quiet day', () => {
     const { page } = setup([...flip(0.1, '2026-12-29T09:00'), crown], at('2027-01-01T22:00'));
-    expect(page).toMatch(/^ \+\$4\.70 in the last 7 days, from 1 flip\. Nothing new since last night /);
-    expect(page).toContain('1 item listed');
+    expect(page).toMatch(/^ \+\$4\.70 in the last 7 days Nothing new since last night\. /);
+    expect(page).toContain('1 Listed +$4.70 if all sell');
     expect(page).toContain('Tuesday');
   });
 
   it('asks which buy a sale came from, and doesn\'t call that nothing new', () => {
     const { page } = setup([trade('buy', skin({ floatValue: 0.3 }), at('2026-12-01T10:00'), 600), trade('buy', skin({ floatValue: 0.4 }), at('2026-12-02T10:00'), 700), trade('sell', skin({ floatValue: 0.5 }), at('2027-01-02T10:00'), 900)], at('2027-01-01T22:00'));
     expect(page).not.toContain('Nothing new');
-    expect(page).toContain('did you sell for $9.00?');
+    expect(page).toContain('Which one did you sell?');
   });
 
   it('explains itself before the first sync', () => {

@@ -1,15 +1,17 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { Journal } from '../../app/actions';
-import { groupByDay, newsSince, recentProfit, stageOf, type EventDay, type TodayEvent } from '../../domain/today';
+import { groupByDay, newsSince, profitStrip, recentProfit, spanSince, stageOf, unlocksAhead, type EventDay, type TodayEvent } from '../../domain/today';
 import type { SheetRow } from '../../domain/listFilters';
-import { DroppedOrders } from '../../ui/components/DroppedOrders';
 import { signClass } from '../../ui/components/shared';
 import type { SyncProps } from '../../ui/components/TitleBar';
 import { formatMoney, formatSignedMoney, plural } from '../../ui/format';
 import { usePullToSync } from '../usePullToSync';
-import { dayName, newsWords, phoneName, sinceWords, unlockWhen } from '../words';
+import { dayName, holdShare, newsWords, phoneName, sinceWords, unlockWhen } from '../words';
+import { LockRing, ProfitStrip, Tally, weekdayLetter } from './charts';
+import { DropCard } from './DropCard';
 import { PairCard } from './PairCard';
-import { Glyph, Picture, SettingsButton, SyncLine } from './parts';
+import { Glyph } from './Glyph';
+import { Picture, SettingsButton, SyncButton, SyncProblem } from './parts';
 
 interface Props {
   journal: Journal;
@@ -31,7 +33,8 @@ interface Props {
 const FIRST_EVENTS = 20;
 const MORE_EVENTS = 40;
 const FIRST_PAIRS = 2;
-const COMING = 3;
+/** Pictures that fit above one day. */
+const DAY_PICTURES = 3;
 
 export function TodayScreen({ journal, events, flips, now, since, sync, updateReady, onOpen, onOpenStage, onSettings, onChange, onSay }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -54,13 +57,18 @@ export function TodayScreen({ journal, events, flips, now, since, sync, updateRe
 
   return (
     <div className="screen" ref={scroller}>
-      <div className="pull" style={{ height: pulled }} aria-hidden="true">{pulled > 12 && <span>{ready ? 'Let go to sync' : 'Pull to sync'}</span>}</div>
+      <div className="pull" style={{ height: pulled }} aria-hidden="true">{pulled > 12 && <span data-ready={ready || undefined} style={{ rotate: `${pulled * 4}deg` }}><Glyph name="sync" /></span>}</div>
       <header className="today-head">
         <Headline events={events} since={since} now={now} dropped={journal.orders.dropped.length} toPair={journal.review.length} />
-        <SettingsButton onClick={onSettings} updateReady={updateReady} />
+        <div className="today-tools">
+          <SyncButton sync={sync} now={now} />
+          <SettingsButton onClick={onSettings} updateReady={updateReady} />
+        </div>
       </header>
-      <SyncLine sync={sync} />
-      <DroppedOrders dropped={journal.orders.dropped} onChange={onChange} onResult={onSay} />
+      <SyncProblem sync={sync} />
+      {journal.orders.dropped.map((order) => (
+        <DropCard key={order.tradeIds.join()} dropped={order} item={events.find(({ row }) => row.item.marketHashName === order.order.name)?.row.item} onChange={onChange} onResult={onSay} />
+      ))}
       {pairs.map((entry) => (
         <PairCard key={entry.sell.id} entry={entry} feeRate={journal.settings.feeRate} onFailed={onSay}
           onPaired={(name) => {
@@ -80,84 +88,114 @@ export function TodayScreen({ journal, events, flips, now, since, sync, updateRe
   );
 }
 
-/** What changed since the last visit. With nothing new it shows recent profit instead, and says so underneath. */
+/** Profit since the last visit, or lately when nothing sold, over bars that show which days it covers. The counts under it are what's new. */
 function Headline({ events, since, now, dropped, toPair }: { events: TodayEvent[]; since?: string; now: Date; dropped: number; toPair: number }) {
   const news = since === undefined ? undefined : newsSince(events, since);
-  if (news && !news.quiet) {
-    const words = [newsWords(news), dropped > 0 && `${plural(dropped, 'order')} dropped`].filter(Boolean).join(', ');
-    return news.net === undefined ? <Figure words={words} under={sinceWords(since!, now)} /> : <Figure net={news.net} under={`${sinceWords(since!, now)}: ${words}`} />;
-  }
-  // The cards below may be new themselves, so "nothing new" would be wrong above them.
-  const quiet = news && dropped + toPair === 0 ? `Nothing new ${sinceWords(since!, now)}` : undefined;
   const recent = recentProfit(events, now);
-  if (!recent) return <Figure words={quiet ?? 'Today'} />;
-  return <Figure net={recent.net} under={[`in the last ${recent.days} days, from ${plural(recent.sold, 'flip')}`, quiet].filter(Boolean).join('. ')} />;
-}
-
-function Figure({ net, words, under }: { net?: number; words?: string; under?: string }) {
+  const sinceVisit = news?.net !== undefined;
+  const net = news?.net ?? recent?.net;
+  const bars = sinceVisit ? profitStrip(events, spanSince(since!, now), now, since) : recent && profitStrip(events, recent.days, now);
+  const words = news && (!news.quiet ? `New ${sinceWords(since!, now)}: ${[newsWords(news), dropped > 0 && `${plural(dropped, 'order')} dropped`].filter(Boolean).join(', ')}.`
+    : dropped + toPair === 0 ? `Nothing new ${sinceWords(since!, now)}.` : '');
   return (
-    <div>
-      <h1 className={net === undefined ? 'headline words' : `headline n ${signClass(net)}`}>{net === undefined ? words : formatSignedMoney(net)}</h1>
-      {under && <p>{under}</p>}
+    <div className="today-figure">
+      {net === undefined ? <h1 className="headline words">Today</h1> : (
+        <h1 className={`headline n ${signClass(net)}`}>{formatSignedMoney(net)}<span className="sr"> {sinceVisit ? sinceWords(since!, now) : `in the last ${recent!.days} days`}</span></h1>
+      )}
+      {words && <p className="sr">{words}</p>}
+      {bars && <ProfitStrip bars={bars} now={now} />}
+      {news && !news.quiet && (
+        <div className="tallies" aria-hidden="true">
+          <i className="new-dot" />
+          <Tally icon="sold" count={news.sold} label="sold" tone="pos" />
+          <Tally icon="ready" count={news.unlocked} label="unlocked" />
+          <Tally icon="bought" count={news.bought} label="bought" />
+          <Tally icon="listed" count={news.listed} label="listed" />
+          <Tally icon="order" count={dropped} label="dropped" tone="gone" />
+        </div>
+      )}
     </div>
   );
 }
 
+const EVENT_ICON = { sold: 'sold', bought: 'bought', unlocked: 'ready', listed: 'listed' } as const;
+const EVENT_WORD = { sold: 'Sold', bought: 'Bought', unlocked: 'Unlocked', listed: 'Listed' } as const;
+
+/** What happened is the badge on the picture. */
 function EventRow({ event, fresh, onOpen }: { event: TodayEvent; fresh: boolean; onOpen: () => void }) {
   const { row, kind, counted } = event;
   const name = phoneName(row.item, (row.sell ?? row.buy)?.source);
-  const label = { sold: 'Sold', bought: 'Bought', unlocked: 'Unlocked', listed: 'Listed' }[kind];
+  const net = kind === 'sold' && counted ? row.net : undefined;
+  const expected = kind === 'listed' ? row.listing!.net : undefined;
+  const price = kind === 'sold' ? row.sellPrice : kind === 'bought' ? row.buyPrice : undefined;
   return (
-    <button type="button" className="item-row event" onClick={onOpen}>
-      <span className="pic-slot"><Picture item={row.item} /></span>
+    <button type="button" className="item-row" onClick={onOpen}
+      aria-label={[`${EVENT_WORD[kind]} ${name.main}`, name.kind, net !== undefined ? formatSignedMoney(net) : expected !== undefined ? `${formatSignedMoney(expected)} if it sells` : price !== undefined && formatMoney(price), fresh && 'new since you last looked'].filter(Boolean).join(', ')}>
+      <span className="pic-slot"><Picture item={row.item} /><span className={`event-badge ${kind}`}><Glyph name={EVENT_ICON[kind]} /></span></span>
       <span className="item-words">
-        <span className="item-name"><span className="verb">{label}</span> {name.main}{fresh && <i className="new-dot" role="img" aria-label="New since you last looked" />}</span>
-        <span className="item-sub">{name.kind && `${name.kind}, `}{eventDetail(event)}</span>
+        <span className="item-name">{name.main}{fresh && <i className="new-dot" />}</span>
+        <span className="item-sub"><span>{name.kind}</span><EventMark event={event} /></span>
       </span>
-      {kind === 'sold' && counted && row.net !== undefined
-        ? <span className={`figure ${signClass(row.net)}`}>{formatSignedMoney(row.net)}</span>
-        : <span className="figure quiet">{kind === 'unlocked' ? '' : formatMoney(kind === 'sold' ? row.sellPrice : kind === 'listed' ? row.listing!.price : row.buyPrice)}</span>}
+      {net !== undefined ? <span className={`figure ${signClass(net)}`}>{formatSignedMoney(net)}</span>
+        : expected !== undefined ? <span className="figure expected">{formatSignedMoney(expected)}</span>
+          : <span className="figure quiet">{price === undefined ? '' : formatMoney(price)}</span>}
     </button>
   );
 }
 
-function eventDetail({ kind, row }: TodayEvent): string {
-  if (kind === 'sold') {
-    if (row.status === 'sale') return 'no buy on record';
-    return `${formatMoney(row.buyPrice)} to ${formatMoney(row.sellPrice)}`;
-  }
-  if (kind === 'unlocked') return stageOf(row) === 'listed' ? 'listed now' : 'ready to list';
-  if (kind === 'listed') return `paid ${formatMoney(row.buyPrice)}`;
-  return row.tradeHold ? 'locked for now' : row.status === 'open' ? 'still yours' : 'sold since';
+/** The prices a sale or a listing sits between. */
+function EventMark({ event: { kind, row } }: { event: TodayEvent }) {
+  if (kind === 'sold' && row.status === 'sale') return <span>no buy on record</span>;
+  const to = kind === 'sold' ? row.sellPrice : kind === 'listed' ? row.listing!.price : undefined;
+  return to === undefined || row.buyPrice === undefined ? null : <span className="mark n">{formatMoney(row.buyPrice)}<Glyph name="to" />{formatMoney(to)}</span>;
 }
 
-/** What to expect next, so a day without sales still has something in it. */
+/** The week ahead with each locked item on the day it unlocks, then how many items wait at each step to a sale. */
 function ComingUp({ flips, now, onOpen, onOpenStage }: { flips: SheetRow[]; now: Date } & Pick<Props, 'onOpen' | 'onOpenStage'>) {
-  const listed = flips.filter((row) => stageOf(row) === 'listed');
-  const ready = flips.filter((row) => stageOf(row) === 'ready');
-  const locked = flips.filter((row) => stageOf(row) === 'locked').sort((a, b) => a.tradeHold!.until.localeCompare(b.tradeHold!.until));
+  const at = (stage: 'listed' | 'ready' | 'locked') => flips.filter((row) => stageOf(row) === stage);
+  const [locked, ready, listed] = [at('locked'), at('ready'), at('listed')];
   if (listed.length + ready.length + locked.length === 0) return null;
   const expected = listed.reduce((sum, row) => sum + row.listing!.net, 0);
+  const { days } = unlocksAhead(locked, now);
   return (
     <section className="day">
       <h2>Coming up</h2>
-      {locked.slice(0, COMING).map((row) => {
-        const name = phoneName(row.item, row.buy?.source);
-        return (
-          <button key={row.key} type="button" className="line" onClick={() => onOpen(row)}>
-            <span>{name.main} <span className="quiet">{name.kind}</span></span>
-            <span className="notice">unlocks {unlockWhen(row.tradeHold!.until, now)}</span>
-          </button>
-        );
-      })}
-      {locked.length > COMING && <button type="button" className="line" onClick={() => onOpenStage('locked')}><span>{locked.length - COMING} more locked</span><Glyph name="next" /></button>}
-      {ready.length > 0 && <button type="button" className="line" onClick={() => onOpenStage('ready')}><span>{plural(ready.length, 'item')} ready to list</span><Glyph name="next" /></button>}
-      {listed.length > 0 && (
-        <button type="button" className="line" onClick={() => onOpenStage('listed')}>
-          <span>{plural(listed.length, 'item')} listed</span>
-          <span><span className="n expected">{formatSignedMoney(expected)}</span> <span className="quiet">if {listed.length === 1 ? 'it sells' : 'all sell'}</span></span>
-        </button>
+      {days.some(({ rows }) => rows.length > 0) && (
+        <ol className="week">
+          {days.map(({ date, rows }, i) => (
+            <li key={date.getTime()} data-now={i === 0 || undefined}>
+              {rows.slice(0, DAY_PICTURES).map((row) => {
+                const name = phoneName(row.item, row.buy?.source);
+                const { until } = row.tradeHold!;
+                return (
+                  <button key={row.key} type="button" onClick={() => onOpen(row)} aria-label={`${name.main}, ${name.kind}, unlocks ${unlockWhen(until, now)}`}>
+                    <Picture item={row.item} />
+                  </button>
+                );
+              })}
+              {rows.length > DAY_PICTURES && <button type="button" className="rest" onClick={() => onOpenStage('locked')} aria-label={`${rows.length - DAY_PICTURES} more unlock that day`}>+{rows.length - DAY_PICTURES}</button>}
+              <span aria-hidden="true">{weekdayLetter(date)}</span>
+            </li>
+          ))}
+        </ol>
       )}
+      <div className="steps">
+        <Step label="Locked" count={locked.length} onOpen={() => onOpenStage('locked')}>
+          {locked.length > 0 ? <LockRing share={Math.max(...locked.map((row) => holdShare(row.tradeHold!.until, now)))} /> : <Glyph name="locked" />}
+        </Step>
+        <Step label="Ready" count={ready.length} onOpen={() => onOpenStage('ready')}><Glyph name="ready" /></Step>
+        <Step label="Listed" count={listed.length} onOpen={() => onOpenStage('listed')} extra={listed.length > 0 ? formatSignedMoney(expected) : undefined}><Glyph name="listed" /></Step>
+      </div>
     </section>
+  );
+}
+
+function Step({ label, count, extra, onOpen, children }: { label: string; count: number; extra?: string; onOpen: () => void; children: ReactNode }) {
+  return (
+    <button type="button" disabled={count === 0} onClick={onOpen}>
+      <span>{children}<b>{count}</b></span>
+      <span className="quiet">{label}</span>
+      {extra && <span className="n expected">{extra}<span className="sr"> if all sell</span></span>}
+    </button>
   );
 }

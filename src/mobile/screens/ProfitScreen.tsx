@@ -3,13 +3,17 @@ import type { Journal } from '../../app/actions';
 import { analyze, ANALYTICS_PERIODS, type Analytics, type AnalyticsPeriod } from '../../domain/analytics';
 import { KIND_PLURAL } from '../../domain/itemKinds';
 import type { SheetRow } from '../../domain/listFilters';
-import { bestSpot, profitColumns } from '../../domain/profitColumns';
+import { profitColumns } from '../../domain/profitColumns';
 import { stageOf } from '../../domain/today';
 import { CalendarCell, SweetSpotCell } from '../../ui/components/AnalyticsScreen';
 import { signClass } from '../../ui/components/shared';
 import { formatDays, formatMoney, formatPercent, formatSignedMoney, plural } from '../../ui/format';
 import { usePreference } from '../../ui/usePreference';
 import { phoneDate } from '../words';
+import { Split } from './charts';
+import { FlipTotals } from './FlipTotals';
+import { Glyph } from './Glyph';
+import { STAGE_NAME } from './RowList';
 
 const PERIOD_LABEL: Record<AnalyticsPeriod, string> = { '30d': '30 days', '90d': '90 days', all: 'All time' };
 
@@ -48,7 +52,6 @@ export function ProfitScreen({ journal, flips, holds, now, onOpenGroup, onOpenSt
   const { book } = journal.shelved;
   const data = useMemo(() => analyze(book.flips, book.openBuys, period, now), [book, period, now]);
   const asked = question in QUESTIONS ? question : 'type';
-  const spot = bestSpot(data.sweetSpot);
   const open = (label: string, sellIds: string[]) => onOpenGroup({ label, sellIds });
 
   return (
@@ -62,9 +65,8 @@ export function ProfitScreen({ journal, flips, holds, now, onOpenGroup, onOpenSt
       {data.closed.length === 0 ? <p className="nothing">No dated sales in this period. Pick a longer one.</p> : (
         <>
           <div className="summary">
-            <b className={`n big ${signClass(data.net)}`}>{formatSignedMoney(data.net)}</b>
-            <span>{plural(data.closed.length, 'flip')}{data.winRate !== undefined && `, ${Math.round(data.winRate * 100)}% won`}{data.weightedReturn !== undefined && `, ${formatPercent(data.weightedReturn)} on what they cost`}</span>
-            {data.medianHeldDays !== undefined && <span className="quiet">Usually held {plural(Math.round(data.medianHeldDays), 'day')}{data.returnPerDay !== undefined && `, ${formatPercent(data.returnPerDay)} a day`}</span>}
+            <FlipTotals net={data.net} percent={data.weightedReturn} wins={Math.round((data.winRate ?? 0) * data.closed.length)} flips={data.closed.length}
+              heldDays={data.medianHeldDays === undefined ? undefined : Math.round(data.medianHeldDays)} />
           </div>
           <Columns data={data} period={period} now={now} onOpen={open} />
           <section className="day">
@@ -78,7 +80,6 @@ export function ProfitScreen({ journal, flips, holds, now, onOpenGroup, onOpenSt
             </div>
             {asked === 'price' ? (
               <div className="analytics-page">
-                {spot && <button type="button" className="line" onClick={() => open(`${spot.wear}, ${spot.tier}`, spot.sellIds)}><span>{spot.wear} at {spot.tier} pays best</span><span><span className="quiet">{plural(spot.count, 'flip')}</span> <span className="n pos">{formatPercent(spot.roi)}</span></span></button>}
                 <SweetSpotCell headingRef={{ current: null }} tiers={data.priceTiers} rows={data.sweetSpot} onOpen={open} />
               </div>
             ) : asked === 'days' ? <div className="analytics-page"><CalendarCell days={data.dailyCalendar} onOpen={open} /></div> : <Bars bars={barsFor(asked, data)} onOpen={open} />}
@@ -117,9 +118,13 @@ function Bars({ bars, onOpen }: { bars: Bar[]; onOpen: (label: string, sellIds: 
     <div className="bars">
       {bars.map((bar) => (
         <button key={bar.label} type="button" onClick={() => onOpen(bar.label, bar.sellIds)}>
-          <span className="bar-words"><span>{bar.label}</span><span className={`n ${signClass(bar.roi)}`}>{formatPercent(bar.roi)}</span></span>
+          <span className="bar-words">
+            <span>{bar.label} <span className="quiet" aria-hidden="true">×{bar.count}</span></span>
+            {bar.medianDays !== undefined && <span className="held-days" aria-hidden="true"><Glyph name="clock" />{formatDays(Math.round(bar.medianDays))}</span>}
+            <span className={`n ${signClass(bar.roi)}`}>{formatPercent(bar.roi)}</span>
+          </span>
           <span className="bar" aria-hidden="true"><i className={signClass(bar.roi)} style={{ width: `${Math.max(2, (Math.abs(bar.roi) / widest) * 100)}%` }} /></span>
-          <span className="quiet">{[plural(bar.count, 'flip'), formatSignedMoney(bar.net), bar.medianDays === undefined ? undefined : `${formatDays(Math.round(bar.medianDays))} held`].filter(Boolean).join(', ')}</span>
+          <span className="sr">{[plural(bar.count, 'flip'), formatSignedMoney(bar.net), bar.medianDays === undefined ? undefined : `held ${formatDays(Math.round(bar.medianDays))}`].filter(Boolean).join(', ')}</span>
         </button>
       ))}
     </div>
@@ -162,13 +167,14 @@ function Money({ flips, holds, onOpenStage }: Pick<Props, 'flips' | 'holds' | 'o
   ].filter(({ rows }) => rows.length > 0);
   if (groups.length === 0) return null;
   const cost = (rows: SheetRow[]) => rows.reduce((sum, row) => sum + (row.buyPrice ?? 0), 0);
-  const label = { listed: 'Listed', ready: 'Ready to list', locked: 'Locked', holds: 'Holds' };
+  const label = { ...STAGE_NAME, holds: 'Holds' };
   return (
     <section className="day">
       <h2>Where your money is<span className="n">{formatMoney(groups.reduce((sum, { rows }) => sum + cost(rows), 0))}</span></h2>
+      <div className="money-split"><Split parts={groups.map(({ stage, rows }) => ({ tone: stage, size: cost(rows) }))} /></div>
       {groups.map(({ stage, rows }) => (
         <button key={stage} type="button" className="line" onClick={() => onOpenStage(stage)}>
-          <span>{label[stage]} <span className="quiet">{plural(rows.length, 'item')}</span></span><span className="n">{formatMoney(cost(rows))}</span>
+          <span className={`stage ${stage}`}><Glyph name={stage} />{label[stage]} <span className="quiet">{rows.length}</span></span><span className="n">{formatMoney(cost(rows))}</span>
         </button>
       ))}
     </section>

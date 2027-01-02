@@ -2,7 +2,7 @@ import { buildJournalView } from '../src/domain/journal';
 import { sectionRows, type SheetRow } from '../src/domain/listFilters';
 import { listedBuys } from '../src/domain/listings';
 import { groupByMonth } from '../src/domain/monthGroups';
-import { byStage, daysBefore, groupByDay, newsSince, nextVisit, recentProfit, SAME_VISIT_MS, stageOf, todayEvents } from '../src/domain/today';
+import { byStage, daysBefore, groupByDay, newsSince, nextVisit, profitStrip, recentProfit, SAME_VISIT_MS, spanSince, stageOf, todayEvents, unlocksAhead } from '../src/domain/today';
 import type { Trade } from '../src/domain/types';
 import { skin, sticker, trade } from './builders';
 
@@ -76,8 +76,45 @@ describe('recentProfit', () => {
   it('reaches back further when the last week had no sale', () => {
     expect(from('2026-12-30T10:00')).toMatchObject({ days: 7, sold: 1 });
     expect(from('2026-12-15T10:00')).toMatchObject({ days: 30, sold: 1 });
-    expect(from('2026-10-20T10:00')).toMatchObject({ days: 90, sold: 1 });
+    expect(from('2026-10-20T10:00')).toMatchObject({ days: 91, sold: 1 });
     expect(from('2026-09-01T10:00')).toBeUndefined();
+  });
+});
+
+describe('profitStrip', () => {
+  const events = todayEvents(counted(rowsOf({ trades: [
+    ...pair(0.1, '2026-12-01T10:00', '2027-01-02T09:00'), ...pair(0.2, '2026-12-01T10:00', '2027-01-02T00:30', 1000, 900),
+    ...pair(0.3, '2026-12-01T10:00', '2026-12-27T00:10'), ...pair(0.4, '2026-11-01T10:00', '2026-12-26T23:50'),
+  ] })), NOW);
+
+  it('adds up to the figure above it, whole days included', () => {
+    for (const span of [7, 30, 91] as const) expect(profitStrip(events, span, NOW)).toHaveLength(span === 91 ? 13 : span);
+    const recent = recentProfit(events, NOW)!;
+    expect(recent).toMatchObject({ days: 7, sold: 3 });
+    expect(profitStrip(events, 7, NOW).reduce((sum, { fresh }) => sum + fresh, 0)).toBeCloseTo(recent.net);
+    expect(profitStrip(events, 7, NOW)[0]!.net).toBeCloseTo(4.7);
+  });
+
+  it('marks only what sold since the last visit, also within one day', () => {
+    const since = at('2027-01-02T01:00');
+    const today = profitStrip(events, 7, NOW, since).at(-1)!;
+    expect(today.fresh).toBeCloseTo(4.7);
+    expect(today.net).toBeCloseTo(3.52);
+  });
+
+  it('reaches back to the last visit, and keeps older news in the first bar', () => {
+    expect([at('2026-12-27T00:10'), at('2026-12-26T23:50'), at('2026-06-01T10:00')].map((since) => spanSince(since, NOW))).toEqual([7, 30, 91]);
+    const old = todayEvents(counted(rowsOf({ trades: pair(0.1, '2026-01-01T10:00', '2026-07-01T10:00') })), NOW);
+    expect(profitStrip(old, 91, NOW, at('2026-06-01T10:00'))[0]!.fresh).toBeCloseTo(4.7);
+  });
+});
+
+describe('unlocksAhead', () => {
+  it('puts each lock on its day and the long ones aside', () => {
+    const lock = (name: string, until: string) => held(trade('buy', sticker(name), at('2026-12-28T10:00'), 1000), until);
+    const { days, later } = unlocksAhead(rowsOf({ trades: [lock('tonight', '2027-01-02T23:00'), lock('monday', '2027-01-04T10:00'), lock('long', '2027-01-10T10:00')] }), NOW);
+    expect(days.map(({ rows }) => rows.map((row) => row.item.itemName))).toEqual([['tonight'], [], ['monday'], [], [], [], [], []]);
+    expect(later.map((row) => row.item.itemName)).toEqual(['long']);
   });
 });
 
