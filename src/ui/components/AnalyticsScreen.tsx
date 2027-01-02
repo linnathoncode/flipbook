@@ -182,7 +182,7 @@ function CapitalStrip({ journal, now, onOpen }: { journal: Journal; now: Date; o
   );
 }
 
-function SweetSpotCell({
+export function SweetSpotCell({
   headingRef,
   tiers,
   rows,
@@ -690,7 +690,7 @@ function ExtrasStrip({
   );
 }
 
-function CalendarCell({
+export function CalendarCell({
   days,
   onOpen,
 }: {

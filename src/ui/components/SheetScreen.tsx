@@ -461,7 +461,7 @@ const SHEET_SORTS: Record<Sort['key'], string> = {
   nowNet: 'Profit if sold now',
   nowPercent: 'Profit % if sold now',
 };
-const SORT_OPTIONS = Object.entries(SHEET_SORTS) as [Sort['key'], string][];
+export const SORT_OPTIONS = Object.entries(SHEET_SORTS) as [Sort['key'], string][];
 
 export function sheetSortAvailable(key: Sort['key'], holds: boolean, hasSales: boolean): boolean {
   if (key === 'nowPrice' || key === 'nowNet' || key === 'nowPercent') return holds;
@@ -569,7 +569,7 @@ function SelectionFigure({ label, net, percent, tone = '' }: { label: string; ne
 }
 
 /** Shows all filter groups consistently across every sheet. */
-function Filters({ closedOnly, filter, onChange, excluding, setExcluding, onEscape, onDone }: {
+export function Filters({ closedOnly, filter, onChange, excluding, setExcluding, onEscape, onDone }: {
   closedOnly: boolean; filter: ListFilter; onChange: (filter: ListFilter) => void;
   excluding: boolean; setExcluding: (value: boolean) => void; onEscape?: () => void;
   /** Set on phones, where filters cover the sheet and need their own way out. */

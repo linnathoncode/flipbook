@@ -29,7 +29,7 @@ export interface FlipPricing {
 /** A profit bar is full at this gain or loss, in percent. */
 export const PROFIT_BAR_LIMIT = 20;
 
-function listingsHref(item: Item) {
+export function listingsHref(item: Item) {
   const name = item.marketHashName;
   const bracket = peerBracketFor(item);
   const params = new URLSearchParams({ market_hash_name: name, sort_by: 'lowest_price', type: 'buy_now' });
@@ -188,7 +188,7 @@ export function NetCell({ row, onPickBuy }: { row: SheetRow; onPickBuy: () => vo
   return <RollingNumber value={row.net} text={formatSignedMoney(row.net)} zero="+$0.00" />;
 }
 
-const listingUrl = (listing: ListedFor) => `${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`;
+export const listingUrl = (listing: ListedFor) => `${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`;
 const listedAt = (listing: ListedFor) => `${listing.auction ? 'Auction from' : 'Listed at'} ${formatMoney(listing.price)}`;
 
 /**

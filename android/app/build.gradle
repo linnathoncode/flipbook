@@ -34,6 +34,12 @@ android {
             signingConfig signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // Installs next to the real app under its own id, so it has its own journal and sign-in: gradlew :app:assemblePreview
+        preview {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix ".preview"
+        }
     }
 }
 

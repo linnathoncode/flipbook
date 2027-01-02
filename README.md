@@ -43,7 +43,13 @@ When someone sells into your buy order and the sale is then cancelled, CSFloat d
 
 <img src="docs/android-dark.png" alt="flipbook on Android, showing the Flips sheet with sample data" width="300" />
 
-The same journal, laid out for a phone.
+The same journal in an app of its own, with three tabs:
+
+- **Today** opens on what changed since you last looked: sales, unlocks, buys and new listings, newest first. Dropped buy orders and sales that need their buy are on top, and what unlocks next is below. Pull down to sync.
+- **Items** has your open and sold items, Holds, Other and your own folders. Tap one for its story from buy to sale, or hold it to pick several and move them.
+- **Profit** shows what you made each week or month, what pays best, and where your money is now.
+
+Settings is the gear on Today. Buy next and the spreadsheet export are at the bottom of it.
 
 ## How it connects to CSFloat
 
@@ -91,6 +97,8 @@ cd android
 
 1. Copy `android/app/build/outputs/apk/release/app-release.apk` to your phone and open it.
 2. Tap **Sign in to CSFloat**, sign in through Steam, then tap **Done** to sync.
+
+To try a branch without touching the app you use, run `./gradlew assemblePreview` instead. It installs as **flipbook preview**, next to the real one, with its own journal and sign-in.
 
 ## Update
 

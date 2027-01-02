@@ -1,12 +1,23 @@
 /*
- * The phone layout. Everything is scoped to html[data-mobile], which only the mobile entry sets,
- * so the extension's dashboard is untouched.
+ * The phone app. Only the mobile entry loads this, and it sets html[data-mobile], so the extension's
+ * dashboard is untouched. Colors, controls and the shared pieces (menus, filters, settings, curves)
+ * come from ui/styles.css.
  */
 
-html[data-mobile] { -webkit-tap-highlight-color: transparent; }
-html[data-mobile] body { overscroll-behavior: none; }
+html[data-mobile] {
+  -webkit-tap-highlight-color: transparent;
+  /* The app draws behind the status and gesture bars, so everything keeps clear of them. Capacitor sets the
+     variables where the WebView reports no insets of its own. */
+  --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --edge: 20px;
+  --tabs: calc(58px + var(--bottom));
+  --raised: light-dark(#fff, #1d2126);
+}
+html[data-mobile] body { overscroll-behavior: none; font-size: 15px; }
+html[data-mobile] button { -webkit-user-select: none; user-select: none; }
 
-/* First run */
+/* ---------- First run ---------- */
 .welcome {
   min-height: 100dvh;
   display: flex;
@@ -14,318 +25,287 @@ html[data-mobile] body { overscroll-behavior: none; }
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 32px 24px;
+  padding: calc(32px + var(--top)) 24px calc(32px + var(--bottom));
   text-align: center;
-  box-sizing: border-box;
 }
 .welcome img { border-radius: 16px; }
 .welcome h1, .welcome p { margin: 0; }
 .welcome-actions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; margin-top: 10px; }
 .welcome-actions .btn { height: 48px; justify-content: center; font-size: 15px; }
-.welcome-error { border: 1px solid var(--rule); border-radius: var(--radius); padding: 14px; width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.welcome-error { border: 1px solid var(--rule); border-radius: var(--radius); padding: 14px; width: 100%; overflow-wrap: anywhere; }
 .welcome-error p { margin: 6px 0; }
 
-/* Shell: one scrolling page, navigation at the bottom where the thumb is. */
-html[data-mobile] .fb { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
-html[data-mobile] .main { order: 1; flex: 1; min-height: 0; height: auto; overflow-y: auto; display: block; }
-html[data-mobile] .nav {
-  order: 2;
-  position: relative;
-  z-index: 30;
+/* ---------- Shell: a tab's screen, the tabs, and pages over both ---------- */
+.phone { position: relative; height: 100dvh; overflow: hidden; background: var(--bg); }
+.phone > main { height: 100%; }
+.screen, .over-page { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+.screen { padding: calc(8px + var(--top)) 0 calc(var(--tabs) + 24px); }
+.over { position: absolute; inset: 0; z-index: 20; background: var(--bg); animation: page-in 190ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.over-page { padding: var(--top) 0 calc(28px + var(--bottom)); }
+@keyframes page-in { from { transform: translateX(28px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .over { animation: none; } }
+
+.tabs {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 10;
   display: grid;
-  /* Six tabs; the longer labels get the wider ones, so all fit at 360px. */
-  grid-template-columns: 0.9fr 1.25fr 1fr 1fr 1.1fr 0.9fr;
-  align-items: stretch;
-  gap: 0;
-  padding: 4px 4px 6px;
-  height: auto;
-  overflow: visible;
-  border: 0;
+  grid-template-columns: repeat(3, 1fr);
+  height: var(--tabs);
+  padding: 0 20px var(--bottom);
+  background: var(--bg);
   border-top: 1px solid var(--rule);
 }
-html[data-mobile] .nav .brand, html[data-mobile] .nav .nav-gap { display: none; }
-/* The wrappers step aside so each button is its own tab. */
-html[data-mobile] .nav > .nav-sec, html[data-mobile] .nav > .nav-foot { display: contents; }
-html[data-mobile] .nav .sheet-picker { position: static; min-width: 0; }
-html[data-mobile] .nav > .sheet-picker > .nav-item,
-html[data-mobile] .nav > .nav-sec > .nav-item,
-html[data-mobile] .nav > .nav-foot > .nav-item {
+.tabs button {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
   gap: 3px;
-  width: 100%;
-  height: 52px;
-  padding: 0 2px;
-  margin: 0;
-  font-size: 10.5px;
   border: 0;
-  background: transparent;
-}
-html[data-mobile] .nav > * > .nav-item > span:not(.cnt),
-html[data-mobile] .nav > .sheet-picker > .nav-item > span {
-  display: block;
-  position: static;
-  width: auto;
-  height: auto;
-  margin: 0;
-  clip: auto;
-  clip-path: none;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html[data-mobile] .nav > .sheet-picker > .nav-item > svg:last-child { display: none; }
-html[data-mobile] .nav > * > .nav-item[aria-current='page'] { color: var(--signal); }
-html[data-mobile] .nav > .nav-sec > .nav-item .cnt { position: absolute; top: 2px; left: calc(50% + 8px); }
-html[data-mobile] .nav .sheet-picker-list {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: calc(100% + 8px);
-  top: auto;
-  width: auto;
-  max-height: 60dvh;
-  overflow-y: auto;
-  background: var(--bg);
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-  box-shadow: 0 8px 40px rgb(0 0 0 / 0.35);
-}
-html[data-mobile] .nav .sheet-picker-list .nav-item { min-height: 48px; font-size: 15px; }
-html[data-mobile] .nav .nav-error { position: absolute; left: 8px; right: 8px; bottom: 100%; background: var(--bg); }
-
-/* Sheet header */
-html[data-mobile] .sheet-workspace { display: block; height: auto; min-height: 100%; }
-html[data-mobile] .title-actions { width: 100%; }
-html[data-mobile] .sync { margin-right: auto; }
-html[data-mobile] .sync.err { white-space: normal; overflow: visible; overflow-wrap: anywhere; max-width: none; }
-html[data-mobile] .btn, html[data-mobile] .seg button { min-height: 40px; }
-html[data-mobile] .seg button { min-width: 44px; }
-
-/* Toolbar stays reachable while the cards scroll. */
-html[data-mobile] .toolbar { position: sticky; top: 0; z-index: 10; background: var(--bg); gap: 8px; }
-html[data-mobile] .toolbar .search-control { flex: 1 1 60%; }
-html[data-mobile] .toolbar .search { width: 100%; }
-html[data-mobile] .toolbar .row-detail-toggle { display: none; }
-html[data-mobile] .toolbar .tb-end { display: none; }
-html[data-mobile] .toolbar.selbar { top: 0; }
-
-/* Trades as cards */
-html[data-mobile] .tablewrap { overflow: visible; transform: none; height: auto; }
-html[data-mobile] table.sheet,
-html[data-mobile] table.sheet tbody { display: block; width: 100%; min-width: 0; }
-html[data-mobile] table.sheet thead, html[data-mobile] table.sheet tfoot { display: none; }
-html[data-mobile] table.sheet tbody > tr.row {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-auto-flow: row dense;
-  gap: 8px 10px;
-  align-items: start;
-  margin: 8px 10px;
-  padding: 12px;
-  height: auto;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
-}
-/* The edge light sits on the checkbox cell, which cards don't have, so a listed card gets its line all round. */
-html[data-mobile] table.sheet tr.row[data-listed] { border-color: var(--listed); box-shadow: inset 0 0 0 0.5px var(--listed); }
-html[data-mobile] table.sheet tr.row.sel { border-color: var(--signal); box-shadow: inset 0 0 0 1px var(--signal); }
-html[data-mobile] table.sheet tr.row > td {
-  display: block;
-  position: static;
-  width: auto;
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  border: 0;
-  text-align: left;
   background: none;
-  box-shadow: none;
-}
-html[data-mobile] table.sheet tr.row > td::before {
-  display: block;
-  font-family: var(--font-ui, inherit);
-  font-size: 10.5px;
-  font-weight: 500;
   color: var(--muted);
-  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 500;
 }
-html[data-mobile] table.sheet tr.row > td.chk { display: none; }
-html[data-mobile] table.sheet td[data-col='item'] { grid-column: 1 / span 4; grid-row: 1 / span 2; }
-html[data-mobile] table.sheet td[data-col='net'] { grid-column: 5 / span 2; grid-row: 1; text-align: right; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
-html[data-mobile] table.sheet td[data-col='percent'] { grid-column: 5 / span 2; grid-row: 2; text-align: right; }
-html[data-mobile] table.sheet td[data-col='percent'] > * { justify-content: flex-end; margin-left: auto; }
-html[data-mobile] table.sheet td[data-col='buy'] { grid-column: span 2; }
-html[data-mobile] table.sheet td[data-col='buy']::before { content: 'Buy'; }
-html[data-mobile] table.sheet td[data-col='sell'] { grid-column: span 2; }
-html[data-mobile] table.sheet td[data-col='sell']::before { content: 'Sell'; }
-html[data-mobile] table.sheet td[data-col='float'] { grid-column: span 2; }
-html[data-mobile] table.sheet td[data-col='float'] .flt { align-items: flex-start; }
-html[data-mobile] table.sheet td[data-col='bought'] { grid-column: span 2; }
-html[data-mobile] table.sheet td[data-col='bought']::before { content: 'Bought'; }
-html[data-mobile] table.sheet td[data-col='sold'] { grid-column: span 2; }
-html[data-mobile] table.sheet td[data-col='sold']::before { content: 'Sold'; }
-html[data-mobile] table.sheet td[data-col='held'] { grid-column: span 2; }
-html[data-mobile] table.sheet td[data-col='held']::before { content: 'Held'; }
-html[data-mobile] table.sheet td[data-col='prices'] { grid-column: span 3; }
-html[data-mobile] table.sheet td[data-col='now'] { grid-column: span 3; text-align: right; }
-html[data-mobile] table.sheet td[data-col='now']::before { content: 'If sold now'; }
-html[data-mobile] table.sheet td[data-col='market'] { grid-column: 1 / -1; }
-html[data-mobile] table.sheet tr.row > td[data-col='fee'],
-html[data-mobile] table.sheet tr.row > td:empty,
-html[data-mobile] table.sheet tr.row.open > td[data-col='sold'] { display: none; }
-html[data-mobile] table.sheet .item-with-disclosure { display: flex; align-items: flex-start; gap: 10px; }
-html[data-mobile] table.sheet .row-disclosure { display: none; }
-html[data-mobile] table.sheet .itm { min-width: 0; flex: 1; gap: 10px; }
-html[data-mobile] table.sheet .item-layout { min-width: 0; flex: 1; display: block; }
-html[data-mobile] table.sheet .item-heading { display: flex; flex-wrap: wrap; column-gap: 6px; align-items: baseline; }
-html[data-mobile] table.sheet .nm { white-space: normal; overflow-wrap: break-word; }
-html[data-mobile] table.sheet .tile { width: 52px; height: 40px; flex: none; }
-html[data-mobile] table.sheet tr.trade-detail-row,
-html[data-mobile] table.sheet tr.trade-detail-row > td,
-html[data-mobile] table.sheet td.empty { display: block; width: auto; }
-html[data-mobile] table.sheet tr.trade-detail-row { margin: -4px 10px 8px; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
-html[data-mobile] table.sheet tr.trade-detail-row > td { padding: 0; }
-
-/* Pager */
-html[data-mobile] .pager { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-html[data-mobile] .pager .hint { display: none; }
-
-/* Filters as a sheet that rises from the bottom. */
-html[data-mobile] .filters {
-  position: fixed;
-  z-index: 25;
-  left: 0;
-  right: 0;
-  bottom: 63px;
-  max-height: 68dvh;
-  overflow-y: auto;
-  background: var(--bg);
-  border-top: 1px solid var(--rule);
-  border-radius: 18px 18px 0 0;
-  box-shadow: 0 -8px 40px rgb(0 0 0 / 0.4);
+.tabs button[aria-current] { color: var(--ink); font-weight: 600; }
+.count-dot {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 8px);
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--cta);
+  color: var(--on-accent);
+  font: 600 11px/17px var(--font-ui);
+  text-align: center;
 }
-html[data-mobile] .filter-actions { position: sticky; top: 0; z-index: 1; background: var(--bg); display: flex; flex-wrap: wrap; gap: 8px; }
-html[data-mobile] .filters-done { order: 9; margin-left: auto; }
-html[data-mobile] .chip { min-height: 38px; }
 
-/* Menus open as a bottom sheet instead of at the finger. */
-html[data-mobile] .menu {
-  position: fixed !important;
-  left: 8px !important;
-  right: 8px !important;
-  top: auto !important;
-  bottom: 72px !important;
+.glyph { width: 23px; height: 23px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn { position: relative; display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 12px; background: none; color: var(--muted); }
+.icon-btn .ui-icon { width: 22px; height: 22px; }
+.icon-btn .update-dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: #ffc400; }
+.icon-btn .badge { position: absolute; top: 2px; right: 0; margin: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.phone .n { font-family: var(--font-num); font-size: 0.88em; font-weight: 500; letter-spacing: -0.04em; white-space: nowrap; }
+.phone .quiet { color: var(--muted); font-weight: 400; }
+.phone .notice { color: var(--signal); }
+.phone .expected { color: var(--listed-ink); }
+.phone .pos { color: var(--pos); }
+.phone .neg { color: var(--neg); }
+.phone .btn { min-height: 44px; padding-inline: 16px; border-radius: 12px; font-size: 15px; justify-content: center; text-decoration: none; }
+.phone .btn .glyph { width: 19px; height: 19px; }
+.phone .btn.wide { margin: 16px var(--edge) 0; }
+.phone .more { min-height: 44px; padding: 0 var(--edge); border: 0; background: none; color: var(--ink); font-weight: 600; font-size: 14.5px; text-align: left; }
+.phone .more:disabled { color: var(--muted); }
+.nothing { margin: 32px var(--edge); color: var(--muted); line-height: 1.45; }
+
+/* ---------- Today ---------- */
+.pull { display: grid; place-items: end center; overflow: hidden; color: var(--muted); font-size: 14px; }
+.pull span { padding-bottom: 10px; }
+.today-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 10px 0 var(--edge); }
+.today-head h1 { margin: 10px 0 0; font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.today-head p { margin: 2px 0 0; }
+.headline { display: block; }
+.phone .headline.n { font-size: 38px; line-height: 1.2; letter-spacing: -0.07em; margin-left: -2px; }
+.headline.words { font-size: 22px; line-height: 1.3; margin-top: 2px; letter-spacing: -0.01em; }
+.sync-line { display: flex; align-items: center; gap: 7px; min-height: 40px; margin: 0; padding: 0 var(--edge); border: 0; background: none; color: var(--muted); font-size: 13.5px; text-align: left; }
+.sync-line .glyph { width: 16px; height: 16px; }
+.sync-line.failed { color: var(--neg); overflow-wrap: anywhere; padding-block: 6px; }
+
+.need, .phone .dropped-order { margin: 6px 14px 10px; padding: 15px 16px; border: 0; border-radius: 16px; background: var(--side); }
+.need h3, .phone .dropped-order b { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; }
+.need p, .phone .dropped-order .note { margin: 3px 0 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.phone .dropped-orders { display: block; padding: 0; border: 0; background: none; }
+.phone .dropped-order { display: block; }
+.phone .dropped-actions { display: flex; gap: 6px; margin-top: 12px; }
+.phone .dropped-actions .btn { min-width: 0; }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.pick { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 10px 6px; border: 0; border-radius: 12px; background: var(--hover); font-size: 13px; }
+.pick:active { background: var(--rule-strong); }
+.pick b { font-family: var(--font-num); font-size: 14px; font-weight: 500; letter-spacing: -0.04em; }
+.pick span { color: var(--muted); }
+.need > .more { padding: 0; margin-bottom: -10px; }
+
+.day { padding-top: 14px; }
+.day h2, .month { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; padding: 6px var(--edge) 4px; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.verb { font-weight: 400; color: var(--muted); }
+.line { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 4px var(--edge); border: 0; background: none; font-size: 15px; text-align: left; }
+.line > :last-child { text-align: right; }
+.line > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line > .notice { flex: none; }
+.line .glyph { width: 18px; height: 18px; color: var(--muted); }
+.line:active, .item-row:active { background: var(--side); }
+.line + .line { box-shadow: inset 0 1px 0 var(--rule); }
+
+/* ---------- An item in a list ---------- */
+.item-row { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; align-items: center; gap: 13px; width: 100%; min-height: 64px; padding: 7px var(--edge); border: 0; background: none; text-align: left; content-visibility: auto; contain-intrinsic-height: auto 64px; }
+.item-row[aria-pressed='true'] { background: var(--sel); }
+.pic-slot { position: relative; display: block; }
+.pic { display: grid; place-items: center; width: 60px; height: 46px; overflow: hidden; border-radius: 9px; background: radial-gradient(120% 90% at 50% 118%, color-mix(in srgb, var(--r) 44%, transparent), transparent 72%), var(--tile); box-shadow: inset 0 -2.5px 0 var(--r); }
+.pic img { width: 92%; height: 92%; object-fit: contain; }
+.picked { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--cta) 82%, transparent); color: var(--on-accent); }
+.item-words { min-width: 0; }
+.item-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15.5px; font-weight: 600; line-height: 1.3; }
+.item-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; color: var(--muted); font-size: 13.5px; line-height: 1.35; }
+.item-sub .strong { color: var(--ink); }
+.new-dot { display: inline-block; width: 7px; height: 7px; margin: 0 0 2px 7px; border-radius: 50%; background: var(--accent); }
+.figure { font-family: var(--font-num); font-size: 13.5px; font-weight: 500; letter-spacing: -0.04em; text-align: right; white-space: nowrap; }
+.figure.quiet, .figure.estimate { color: var(--muted); }
+.figure.quiet { font-size: 12.5px; }
+.figure small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+
+/* ---------- Items and Profit ---------- */
+.items { padding-bottom: calc(var(--tabs) + 84px); }
+.items-head h1, .over-page > h1 { margin: 0; padding: 6px var(--edge) 12px; font-size: 29px; font-weight: 700; line-height: 1.15; letter-spacing: -0.022em; }
+.lists { display: flex; gap: 8px; overflow-x: auto; padding: 0 var(--edge) 4px; scrollbar-width: none; }
+.lists::-webkit-scrollbar { display: none; }
+.lists button { flex: none; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--hover); font-size: 14.5px; font-weight: 500; }
+.lists button span { opacity: 0.65; }
+.lists button[aria-pressed='true'] { background: var(--ink); color: var(--bg); font-weight: 600; }
+.summary { margin: 14px 0 4px; padding: 0 var(--edge); line-height: 1.5; }
+.summary > span { display: block; }
+.summary b { font-weight: 500; }
+.phone .summary .big { display: block; font-size: 32px; line-height: 1.25; letter-spacing: -0.065em; margin-left: -2px; }
+.summary .btn { margin: 6px 0 4px; }
+.summary-actions { display: flex; align-items: center; gap: 18px; }
+.summary-actions .more { padding: 0; }
+.list-bar { display: flex; align-items: center; gap: 4px; padding: 2px var(--edge); }
+.list-bar .end { margin-left: auto; }
+.list-bar select, .section-head select { max-width: 190px; height: 44px; padding: 0 20px 0 0; border: 0; appearance: none; background: no-repeat right 2px center / 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%238b909a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.500 4.500 3.500 3.500 3.500-3.500'/%3E%3C/svg%3E"); color: var(--muted); font: 500 14px var(--font-ui); text-overflow: ellipsis; }
+.list-bar select option, .section-head select option { background: var(--bg); color: var(--ink); }
+.list-bar .end select, .section-head select { color: var(--ink); text-align: right; }
+.turn { width: 40px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 16px; }
+.found { display: flex; justify-content: space-between; align-items: center; margin: 0; padding-left: var(--edge); color: var(--muted); font-size: 14px; }
+.month { position: sticky; top: calc(-8px - var(--top)); z-index: 1; padding-block: 12px 8px; background: var(--bg); }
+.over-page .month { top: calc(52px); }
+.rows-end { height: 1px; }
+
+.find { position: absolute; inset: auto 14px calc(var(--tabs) + 12px); z-index: 9; display: flex; align-items: center; height: 52px; padding-right: 4px; border-radius: 16px; background: light-dark(#fff, #2a2f37); box-shadow: 0 6px 24px rgb(0 0 0 / 0.28), 0 0 0 1px var(--rule); }
+.find label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 100%; padding-left: 16px; color: var(--muted); }
+.find .ui-icon { width: 19px; height: 19px; flex: none; }
+.find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 16px; }
+.find input::placeholder { color: var(--muted); }
+/* While you type, the field sits at the top, where no keyboard can cover it. */
+.items[data-searching] .find { inset: calc(8px + var(--top)) 14px auto; }
+.items[data-searching] .items-head { visibility: hidden; }
+
+.pick-bar { position: absolute; inset: auto 0 0; z-index: 11; display: flex; align-items: center; gap: 8px; min-height: var(--tabs); padding: 8px 14px calc(8px + var(--bottom)) 6px; background: var(--side); box-shadow: 0 -1px 0 var(--rule), 0 -10px 30px rgb(0 0 0 / 0.2); }
+.pick-bar > div { flex: 1; min-width: 0; line-height: 1.35; }
+.pick-bar strong, .pick-bar div > span { display: block; }
+.pick-bar div > span { font-size: 13.5px; }
+.pick-bar .more { padding: 0 6px; }
+
+.section-head { display: flex; justify-content: space-between; align-items: center; padding-right: var(--edge); }
+.section-head .more { padding: 0; }
+.columns-wrap { padding: 14px var(--edge) 4px; }
+.columns { display: flex; gap: 5px; height: 150px; }
+.columns button { position: relative; flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.columns i { position: absolute; inset-inline: 0; height: max(3px, calc(var(--size) * 100%)); background: currentColor; }
+.columns i.pos { bottom: calc((1 - var(--zero)) * 100%); border-radius: 4px 4px 0 0; }
+.columns i.neg { top: calc(var(--zero) * 100%); border-radius: 0 0 4px 4px; }
+.columns button:not(:last-child) i { opacity: 0.55; }
+.columns button:active i { opacity: 1; }
+.columns-foot { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 13.5px; }
+.bars button { display: block; width: 100%; padding: 9px var(--edge); border: 0; background: none; text-align: left; font-size: 13.5px; }
+.bar-words { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.bar-words > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar { display: block; height: 7px; margin: 6px 0 5px; border-radius: 4px; background: var(--hover); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: currentColor; }
+.phone .an-cell { padding: 8px var(--edge); border: 0; }
+.phone .an-cell .an-head { display: none; }
+.phone .an-m-cell { min-height: 46px; }
+
+/* ---------- Pages over the tabs ---------- */
+.page-bar { position: sticky; top: calc(0px - var(--top)); z-index: 2; display: flex; justify-content: space-between; align-items: center; height: 52px; padding: 0 8px; background: var(--bg); }
+.page-bar .btn { color: var(--ink); }
+.pic.large { width: auto; height: 190px; margin: 0 var(--edge) 16px; border-radius: 18px; }
+.pic.large img { width: 78%; height: 88%; }
+.over-page > h1 { padding-bottom: 2px; font-size: 24px; }
+.about { margin: 2px var(--edge) 0; color: var(--muted); }
+.float-line { margin: 14px var(--edge) 0; }
+.float-line .flt { display: flex; flex-direction: row; align-items: center; gap: 14px; font-family: var(--font-num); font-size: 13px; }
+.float-line .wbar { flex: 1; width: auto; }
+.over-page .need { margin-top: 18px; }
+.story { margin: 20px 0 6px; padding: 0 var(--edge); list-style: none; }
+.story li { position: relative; display: flex; justify-content: space-between; gap: 12px; min-height: 54px; padding-left: 26px; }
+.story li::before { content: ''; position: absolute; left: 2px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.story li:not(:last-child)::after { content: ''; position: absolute; left: 6px; top: 20px; bottom: -2px; width: 2px; background: var(--rule-strong); }
+.story li[data-ahead]::before { background: none; box-shadow: inset 0 0 0 2px var(--muted); }
+.story li[data-tone='expected']::before { box-shadow: inset 0 0 0 2px var(--listed-ink); }
+.story li[data-tone='pos']::before { background: var(--pos); }
+.story li[data-tone='neg']::before { background: var(--neg); }
+.story b, .story .quiet { display: block; font-size: 15.5px; font-weight: 600; }
+.story .quiet { font-size: 14px; font-weight: 400; }
+.story .figure { font-size: 14.5px; }
+.story .figure:is(.pos, .neg, .expected) { font-size: 17px; }
+.prices { padding-top: 4px; }
+.prices h2 { margin: 0; padding: 6px var(--edge); font-size: 15px; }
+.prices .market-quotes { display: grid; gap: 6px; margin: 0 var(--edge) 8px; font-size: 14.5px; }
+.prices .market-quotes > span { display: flex; justify-content: space-between; }
+.phone .float-curve { width: auto; margin: 10px var(--edge) 4px; padding: 12px; }
+.facts { margin: 10px var(--edge) 0; }
+.facts > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 42px; border-top: 1px solid var(--rule); font-size: 14.5px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; text-align: right; }
+.page-foot { display: flex; gap: 10px; margin: 22px var(--edge) 0; }
+.page-foot .btn { flex: 1; min-height: 50px; }
+.page-foot .btn.pri:not(:only-child) { flex: 1.6; }
+
+/* ---------- Settings and Buy next, drawn by the extension's components ---------- */
+.over-page .top { padding: 0 var(--edge) 10px; border: 0; background: none; }
+.over-page .titlebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.over-page .titlebar > h1 { flex: 1 1 auto; margin: 0; font-size: 29px; }
+.over-page .title-actions { display: contents; }
+.over-page .title-actions > .btn { order: 1; }
+.over-page .title-actions > .sync { order: 2; flex: 1 0 100%; max-width: none; margin: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.over-page .page { height: auto; overflow: visible; padding: 0 var(--edge); }
+.over-page .settings .settings-row { display: block; padding-block: 16px; }
+.over-page .settings .settings-row h2 { font-size: 16px; }
+.over-page .settings .settings-row .note { font-size: 14px; line-height: 1.45; }
+.over-page .settings .settings-row > div + * { margin-top: 10px; }
+.phone .seg button { min-width: 44px; min-height: 40px; }
+.tools { margin-top: 14px; border-top: 1px solid var(--rule); }
+.export-error { margin: 0 var(--edge); color: var(--neg); }
+.bn-controls > .btn { flex: 1 0 100%; justify-content: center; }
+.bn-why p { font-size: 13.5px; }
+.bn-why .market-link { display: inline-block; padding: 10px 0; font-size: 14px; }
+.bn-passed summary { padding: 10px 0; }
+.app-update-error { color: var(--ink); }
+.app-update-track { height: 4px; margin-top: 12px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+.app-update-track > div { height: 100%; background: var(--signal); }
+
+/* ---------- Sheets that rise from the bottom ---------- */
+.shade { position: absolute; inset: 0; z-index: 30; width: 100%; border: 0; background: rgb(0 0 0 / 0.5); }
+.phone .filters, .phone .menu {
+  position: absolute !important;
+  inset: auto 0 0 !important;
+  z-index: 31;
   width: auto;
-  max-height: 60dvh;
+  max-width: none;
+  max-height: 78dvh;
   overflow-y: auto;
-  z-index: 40;
+  padding: 16px var(--edge) calc(20px + var(--bottom));
+  border: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--raised);
+  box-shadow: 0 -8px 40px rgb(0 0 0 / 0.35);
 }
-html[data-mobile] .menu button { min-height: 44px; }
+.phone .filters { z-index: 31; }
+.phone .filter-actions { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: -16px; padding-block: 16px 10px; background: var(--raised); }
+.phone .filter-group { display: block; }
+.phone .flabel { display: block; margin-bottom: 7px; font-size: 13.5px; }
+.phone .filters-done { order: 9; margin-left: auto; }
+.phone .chip { min-height: 40px; padding-inline: 14px; font-size: 14px; }
+.phone .menu .mh { padding: 0 0 8px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.phone .menu button { min-height: 50px; padding-inline: 2px; font-size: 16px; }
+.phone .toast { position: absolute; inset: auto 14px calc(var(--tabs) + 12px); z-index: 40; width: auto; max-width: none; transform: none; }
+.phone .toast button { min-height: 44px; }
 
-/* Fixed places, so cards line up whether or not a trade has closed. */
-html[data-mobile] table.sheet tr.row > td[data-col='buy'] { grid-area: 3 / 1 / auto / span 2; }
-html[data-mobile] table.sheet tr.row > td[data-col='sell'] { grid-area: 3 / 3 / auto / span 2; }
-html[data-mobile] table.sheet tr.row > td[data-col='float'] { grid-area: 3 / 5 / auto / span 2; align-self: end; }
-html[data-mobile] table.sheet tr.row > td[data-col='float'] .flt { align-items: flex-end; }
-html[data-mobile] table.sheet tr.row > td[data-col='bought'] { grid-area: 4 / 1 / auto / span 2; }
-html[data-mobile] table.sheet tr.row > td[data-col='sold'] { grid-area: 4 / 3 / auto / span 2; }
-html[data-mobile] table.sheet tr.row > td[data-col='held'] { grid-area: 4 / 5 / auto / span 2; text-align: right; }
-
-/* Analytics: two figures a row so big numbers never collide; panels one under another. */
-html[data-mobile] .analytics-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html[data-mobile] .an-top-left,
-html[data-mobile] .an-top-left > .an-row { grid-template-columns: minmax(0, 1fr); }
-
-/* Trade details under a card */
-html[data-mobile] .sheet .trade-detail-row .trade-details { padding: 12px; box-sizing: border-box; }
-html[data-mobile] .trade-details .flt { align-items: flex-start; }
-html[data-mobile] .trade-details .capt { padding: 0; margin: 0; }
-html[data-mobile] .page.settings .settings-row { display: block; }
-html[data-mobile] .analytics-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
-html[data-mobile] .an-ex-grid { grid-template-columns: minmax(0, 1fr); }
-/* A tap anywhere on a card opens its details; the CSFloat link must not swallow taps on the name. */
-html[data-mobile] table.sheet tr.row .nm-link { pointer-events: none; text-decoration: none; }
-html[data-mobile] .page.settings .settings-row > div + * { margin-top: 10px; }
-html[data-mobile] .trade-detail-row .float-curve { padding: 12px; margin: 0; box-sizing: border-box; }
-
-/* --- Second pass, from a real journal: many cheap items, so cards are short and figures line up. --- */
-html[data-mobile] table.sheet tbody > tr.row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 8px; margin: 6px 10px; padding: 10px 12px; }
-html[data-mobile] table.sheet tr.row > td[data-col='item'] { grid-area: 1 / 1 / span 2 / span 3; }
-html[data-mobile] table.sheet tr.row > td[data-col='net'] { grid-area: 1 / 4 / auto / span 2; text-align: right; font-size: 16px; line-height: 1.25; }
-html[data-mobile] table.sheet tr.row > td[data-col='percent'] { grid-area: 2 / 4 / auto / span 2; text-align: right; }
-html[data-mobile] table.sheet tr.row > td[data-col='net'] .tag { font-size: 13px; }
-html[data-mobile] table.sheet tr.row > td[data-col='buy'] { grid-area: 3 / 1 / auto / auto; }
-html[data-mobile] table.sheet tr.row > td[data-col='sell'] { grid-area: 3 / 2 / auto / auto; }
-html[data-mobile] table.sheet tr.row > td[data-col='bought'] { grid-area: 3 / 3 / auto / auto; }
-html[data-mobile] table.sheet tr.row > td[data-col='sold'] { grid-area: 3 / 4 / auto / auto; }
-html[data-mobile] table.sheet tr.row.open > td[data-col='bought'] { grid-area: 3 / 2 / auto / auto; }
-html[data-mobile] table.sheet tr.row > td[data-col='held'] { grid-area: 3 / 3 / auto / auto; text-align: left; }
-html[data-mobile] table.sheet tr.row > td[data-col='float'] { grid-area: 3 / 5 / auto / auto; align-self: end; font-size: 11px; }
-html[data-mobile] table.sheet tr.row > td[data-col='float'] .wbar { width: 100%; min-width: 0; }
-html[data-mobile] table.sheet tr.row > td[data-col='prices'] { grid-area: 4 / 1 / auto / span 3; }
-html[data-mobile] table.sheet tr.row > td[data-col='now'] { grid-area: 4 / 4 / auto / span 2; text-align: right; }
-
-/* Small links get a finger-sized hit area without moving the text around them. */
-html[data-mobile] table.sheet .link { position: relative; }
-html[data-mobile] table.sheet .link::after { content: ''; position: absolute; inset: -12px -10px; }
-
-/* Title and Sync share a line; the sync status goes under it. */
-html[data-mobile] .titlebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-html[data-mobile] .titlebar > h1 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-html[data-mobile] .titlebar > .title-actions { display: contents; }
-html[data-mobile] .titlebar > .title-actions > .btn { order: 1; }
-html[data-mobile] .titlebar > .title-actions > .sync { order: 2; flex: 1 0 100%; margin: 0; }
-html[data-mobile] .titlebar > :not(h1, .title-actions, input) { order: 3; }
-
-/* One line: previous, where you are, next. */
-html[data-mobile] .pager > .count, html[data-mobile] .pager .seg { display: none; }
-html[data-mobile] .pager .tb-end { display: flex; justify-content: center; align-items: center; gap: 16px; width: 100%; margin: 0; }
-html[data-mobile] .pager .tb-end .count { white-space: nowrap; }
-html[data-mobile] .pager .btn.sq { width: 56px; height: 44px; }
-
-html[data-mobile] .nav > * > .nav-item { letter-spacing: -0.02em; }
-/* Few flips behind a figure: muted ink rather than see-through, which this WebView draws distorted. */
-html[data-mobile] .is-low-n { opacity: 1; }
-html[data-mobile] .is-low-n .an-speed-lbl, html[data-mobile] .is-low-n .an-rarity-lbl { color: var(--muted); }
-html[data-mobile] .an-speed-row, html[data-mobile] .an-ex-row, html[data-mobile] .an-cap-item { min-height: 36px; }
-
-html[data-mobile] .titlebar > h1 { flex: 1 1 auto; width: auto; overflow-wrap: break-word; }
-html[data-mobile] .titlebar > .title-actions > .sync { flex: 1 0 100%; width: 100%; max-width: none; }
-/* A bare "Open" needs little room, so long names get it. */
-html[data-mobile] table.sheet tr.row.open:has(> td[data-col='net'] > .tag.open) > td[data-col='item'] { grid-column: 1 / span 4; }
-html[data-mobile] table.sheet tr.row.open:has(> td[data-col='net'] > .tag.open) > td[data-col='net'] { grid-column: 5; }
-/* The tag needs a little more than two columns on a narrow phone, so those two may grow; the name gives way.
-   Taps go through it to the card, whose details name both figures and link to the listing. */
-html[data-mobile] table.sheet tbody > tr.row[data-listed] { grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(2, minmax(min-content, 1fr)); }
-html[data-mobile] table.sheet .price-tag { --tag-height: 18px; font-size: 11.5px; pointer-events: none; }
-/* Holds have no profit figure up here, so the name takes the whole line. */
-html[data-mobile] table.sheet tr.row:not(:has(> td[data-col='net']:not(:empty))) > td[data-col='item'] { grid-column: 1 / -1; }
-
-/* The app draws behind the status and gesture bars, so keep everything clear of them. Capacitor sets the
-   variables where the WebView reports no insets of its own. */
-html[data-mobile] {
-  --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
-  --bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+@media (max-width: 375px) {
+  .item-row { gap: 9px; }
+  .item-row .figure { font-size: 12.5px; }
 }
-html[data-mobile] .fb { box-sizing: border-box; padding-top: var(--top); background: var(--bg); }
-html[data-mobile] .nav { padding-bottom: calc(6px + var(--bottom)); }
-html[data-mobile] .filters { bottom: calc(63px + var(--bottom)); }
-html[data-mobile] .menu { bottom: calc(72px + var(--bottom)) !important; }
-html[data-mobile] .welcome { padding-block: calc(32px + var(--top)) calc(32px + var(--bottom)); }
-
-/* Buy next */
-html[data-mobile] .bn-controls > .btn { flex: 1 0 100%; justify-content: center; }
-html[data-mobile] .bn-why p { font-size: 13.5px; }
-html[data-mobile] .bn-why .market-link { display: inline-block; padding: 10px 0; font-size: 14px; }
-html[data-mobile] .bn-passed summary { padding: 10px 0; }
-
-/* The app's own update: a dot on Settings, and the row it leads to. */
-html[data-mobile] .nav .update-dot { position: absolute; top: 5px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: #ffc400; }
-html[data-mobile] .app-update-error { color: var(--ink); }
-html[data-mobile] .app-update-track { height: 4px; margin-top: 12px; border-radius: 2px; background: var(--rule); overflow: hidden; }
-html[data-mobile] .app-update-track > div { height: 100%; background: var(--signal); }
