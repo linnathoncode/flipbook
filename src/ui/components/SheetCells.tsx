@@ -11,7 +11,10 @@ import { formatDate, formatDateTime, formatFloat, formatMoney, formatPercent, fo
 import { rarityColor } from '../rarity';
 import { steamImageUrl } from '../steamImages';
 import { useHoverCard, type CardContent } from './HoverCard';
+import { holdMark } from '../itemWords';
+import { Glyph } from './Glyph';
 import { RollingNumber } from './RollingNumber';
+import { RowMark } from './RowMark';
 import { Signal } from './Signal';
 import { CONFIDENCE, itemTitle, signClass } from './shared';
 
@@ -29,7 +32,7 @@ export interface FlipPricing {
 /** A profit bar is full at this gain or loss, in percent. */
 export const PROFIT_BAR_LIMIT = 20;
 
-function listingsHref(item: Item) {
+export function listingsHref(item: Item) {
   const name = item.marketHashName;
   const bracket = peerBracketFor(item);
   const params = new URLSearchParams({ market_hash_name: name, sort_by: 'lowest_price', type: 'buy_now' });
@@ -103,7 +106,6 @@ export function FlipMarketCell({ row, pricing }: { row: SheetRow; pricing: FlipP
     return (
       <div className="item-market-group">
         <div className="item-market-head">
-          <span className="item-market-eyebrow">Market</span>
           {priceButton}
         </div>
         <MarketPrices item={row.item} quote={quote} />
@@ -181,14 +183,17 @@ export function MarketPrices({ item, quote, onCheck, busy, disabled }: { item: I
 
 export function NetCell({ row, onPickBuy }: { row: SheetRow; onPickBuy: () => void }) {
   if (row.listing) return <PriceTag listing={row.listing} fee={row.listing.price - (row.buyPrice ?? 0) - row.listing.net} />;
-  if (row.status === 'open') return <span className="tag open">Open</span>;
+  if (row.status === 'open') {
+    const locked = row.tradeHold !== undefined;
+    return <span className={locked ? 'open-mark' : 'open-mark ready'} title={locked ? 'Open, still on trade hold' : 'Open, ready to list'}><Glyph name={locked ? 'locked' : 'ready'} /><span className="sr">Open</span></span>;
+  }
   if (row.ambiguous) return <button className="link" onClick={onPickBuy}>Pick buy</button>;
   if (row.status === 'sale') return <span className="tag open">No buy</span>;
   if (row.net === undefined) return null;
   return <RollingNumber value={row.net} text={formatSignedMoney(row.net)} zero="+$0.00" />;
 }
 
-const listingUrl = (listing: ListedFor) => `${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`;
+export const listingUrl = (listing: ListedFor) => `${CSFLOAT_ORIGIN}/item/${encodeURIComponent(listing.id)}`;
 const listedAt = (listing: ListedFor) => `${listing.auction ? 'Auction from' : 'Listed at'} ${formatMoney(listing.price)}`;
 
 /**
@@ -333,9 +338,9 @@ export function ItemCell({ row, detailed, isNew, pricing, onMoveToFlips }: { row
           {(holdText || pending) && (
             <div className="item-status">
               {holdText ? (
-                <span className="tag trade-hold" title={holdHint}>{holdText}</span>
+                <><RowMark mark={holdMark(hold!, new Date())} title={`${holdText}. ${holdHint}`} /><span className="sr">{holdText}</span></>
               ) : (
-                <span className="tag pending">Pending</span>
+                <RowMark mark={{ kind: 'pending', text: 'Pending' }} />
               )}
             </div>
           )}

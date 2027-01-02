@@ -35,6 +35,7 @@ export async function loadJournal() {
   return {
     settings,
     folders,
+    trades,
     shelved: shelve(view, { placements, folders, rules: settings.rules, orphansToOther: settings.orphansToOther }),
     /** Sales more than one buy could be. Wherever they're filed, only the user can pair them. */
     review: view.unmatchedSells.filter((entry) => entry.reason === 'ambiguous'),

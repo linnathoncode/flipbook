@@ -22,7 +22,9 @@ export function useLastVisit(): string | undefined {
 
 function readLastVisit(): string | undefined {
   try {
-    return localStorage.getItem(STORAGE_KEY) ?? undefined;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    // Words are made from it now, so anything that isn't a time counts as a first visit.
+    return saved !== null && Number.isFinite(Date.parse(saved)) ? saved : undefined;
   } catch {
     return undefined;
   }

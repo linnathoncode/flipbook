@@ -6,11 +6,12 @@ import { adjustedFloat } from '../../domain/floatRanges';
 import type { SheetRow } from '../../domain/listFilters';
 import type { PriceQuote } from '../../domain/prices';
 import { centsToDollars } from '../../domain/profit';
-import { formatDate, formatDateTime, formatDays, formatFloat, formatMoney, formatPercent, formatSignedMoney, formatTimeLeftLong } from '../format';
+import { formatDays, formatFloat, formatMoney } from '../format';
 import { FloatCurve } from './FloatCurve';
 import { HoverCardProvider } from './HoverCard';
-import { itemTitle, signClass } from './shared';
-import { Accessories, AdjustedFloatCell, Estimate, ListedProfit, ListedTag, MarketActions, MarketPrices, MatchLabel, type FlipPricing } from './SheetCells';
+import { ItemStory } from './ItemStory';
+import { itemTitle } from './shared';
+import { Accessories, AdjustedFloatCell, ListedTag, MarketActions, MarketPrices, MatchLabel, type FlipPricing } from './SheetCells';
 
 export function TradeInspector({
   row,
@@ -28,25 +29,14 @@ export function TradeInspector({
   const title = itemTitle(row.item, (row.sell ?? row.buy)?.source);
   const open = row.status === 'open';
   const quote = row.marketQuote ?? pricing?.quotes.get(row.item.marketHashName);
-  const holdLeft = row.tradeHold ? formatTimeLeftLong(row.tradeHold.until) : '';
-  const holdSummary = row.tradeHold
-    ? `${row.tradeHold.side === 'buy' ? 'Tradable' : 'Clears'}${holdLeft ? ` in ${holdLeft}` : ' soon'}`
-    : undefined;
   return (
     <HoverCardProvider>
       <div className="trade-inspector" key={row.key}>
         <div>
           <h3>{title.name}</h3>
-          <p className="hint">{[title.longDetail, open ? 'Open' : row.status === 'closed' ? 'Closed' : 'Unpaired sale', holdSummary].filter(Boolean).join(' · ')}</p>
+          <p className="hint">{[title.longDetail, open ? 'Open' : row.status === 'closed' ? 'Closed' : 'Unpaired sale'].filter(Boolean).join(' · ')}</p>
         </div>
-        {row.net !== undefined && (
-          <div className="inspector-profit">
-            <span>Net profit</span>
-            <strong className={`pl ${signClass(row.net)}`}>
-              {formatSignedMoney(row.net)}{row.percent !== undefined && ` · ${formatPercent(row.percent)}`}
-            </strong>
-          </div>
-        )}
+        <ItemStory row={row} now={new Date()} />
         <FloatCurve item={row.item} quote={quote} open={open} onLoaded={onCurveLoaded} />
         <TradeDetails row={row} inspector quoteOverride={quote} />
         <MarketActions row={row} pricing={open && !showMarketPrices ? pricing : undefined}
@@ -69,7 +59,7 @@ export function TradeDetails({
   quoteOverride?: PriceQuote;
   onCurveLoaded?: (quote: PriceQuote) => void;
 }) {
-  const { item, quote } = row;
+  const { item } = row;
   const marketQuote = quoteOverride ?? row.marketQuote;
   const peer = effectivePeerQuote(item, marketQuote);
   const cutoff = tradeUpCutoff(item);
@@ -90,36 +80,21 @@ export function TradeDetails({
     ['Fade', item.fadePercent === undefined ? null : `${item.fadePercent.toFixed(1)}%`],
     ['Collection', item.collection ? formatCollectionLabel(item.collection).label : null],
     ['Stickers and charms', item.stickers?.length || item.charms?.length ? <Accessories item={item} /> : null],
-    ['Bought', formatDate(row.boughtAt)],
-    ['Sold', formatDate(row.soldAt)],
-    ['Held', formatDays(row.held)],
-    ['Trade hold', row.tradeHold ? (
-      <span className="flt">
-        <span className="trade-hold-text">
-          {row.tradeHold.side === 'buy' ? 'Tradable' : 'Clears'}
-          {formatTimeLeftLong(row.tradeHold.until) ? ` in ${formatTimeLeftLong(row.tradeHold.until)}` : ' soon'}
-        </span>
-        <span className="capt">{formatDateTime(row.tradeHold.until)}</span>
-      </span>
-    ) : null],
+    ['Held', row.status === 'open' ? formatDays(row.held) : null],
     ['Listing', row.listing && <ListedTag listing={row.listing} />],
-    ['Expected profit', row.listing && (
-      <ListedProfit listing={row.listing}>{formatSignedMoney(row.listing.net)} ({formatPercent(row.listing.percent)})</ListedProfit>
-    )],
     ['Match', <MatchLabel row={row} />],
-    ['If sold now', quote && <Estimate quote={quote} signed={quote.net}>{formatSignedMoney(quote.net)} ({formatPercent(quote.percent)})</Estimate>],
   ];
   if (inspector) {
     facts.push(
       ['Float', formatFloat(item.floatValue, 6)],
-      ['Buy', formatMoney(row.buyPrice)],
-      ['Sell', formatMoney(row.sellPrice)],
-      ['Fee', formatMoney(row.fee)],
+      // A sale with no buy has no story to show its fee in.
+      ['Fee', row.net === undefined ? formatMoney(row.fee) : null],
     );
   }
   const available = facts.filter(([, value]) => value != null && value !== '');
   return (
     <>
+      {!inspector && <div className="story-across"><ItemStory row={row} now={new Date()} /></div>}
       {!inspector && <FloatCurve item={item} quote={marketQuote} open={row.status === 'open'} onLoaded={onCurveLoaded} />}
       <dl className="trade-details">
         {available.map(([label, value]) => (

@@ -1,13 +1,14 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from '../ui/App';
 import '../ui/fonts';
 import '../ui/styles.css';
+import '../ui/visuals.css';
 import './mobile.css';
 import { loadSettings, loadTrades } from '../io/journalStore';
 import { installCsfloatTab, shareFile, signOut } from './csfloatTab';
 import { backUp } from './messages';
 import { installPhoneControls } from './phone';
+import { PhoneApp } from './PhoneApp';
 import { clearSample, usingSample } from './sample';
 import { Welcome } from './Welcome';
 
@@ -30,7 +31,7 @@ function systemTheme(): string {
 
 function Root({ hasJournal }: { hasJournal: boolean }) {
   const [ready, setReady] = useState(hasJournal);
-  return ready ? <App /> : <Welcome onReady={() => setReady(true)} />;
+  return ready ? <PhoneApp /> : <Welcome onReady={() => setReady(true)} />;
 }
 
 void Promise.all([loadSettings(), loadTrades()]).then(([settings, trades]) => {

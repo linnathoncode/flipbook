@@ -2,9 +2,11 @@ import type { CSSProperties } from 'react';
 import { lockManualMatch } from '../../app/actions';
 import type { UnmatchedEntry } from '../../domain/journal';
 import { buildFlip, centsToDollars } from '../../domain/profit';
-import { formatDate, formatFloat, formatMoney, formatSignedMoney, plural } from '../format';
+import { formatDate, formatMoney, formatSignedMoney, plural } from '../format';
 import { rarityColor } from '../rarity';
-import { itemTitle } from './shared';
+import { Glyph } from './Glyph';
+import { FloatCell, SteamImage } from './SheetCells';
+import { itemTitle, signClass } from './shared';
 import { TitleBar, type SyncProps } from './TitleBar';
 
 interface Props {
@@ -27,15 +29,10 @@ export function ReviewScreen({ review, sentToOther, feeRate, sync, onPaired, onO
     <>
       <header className="top">
         <TitleBar title="Needs review" {...sync} />
-        <p className="note">Sales flipbook couldn't pair by itself.</p>
       </header>
       <div className="page">
         {review.length > 0 ? (
           <>
-            <div>
-              <h2 className="section-title">Which buy was it?</h2>
-              <p className="note">More than one earlier buy could be the item you sold. Pick the right one and the flip goes onto your sheet.</p>
-            </div>
             {review.map((entry) => (
               <ReviewCard key={entry.sell.id} entry={entry} feeRate={feeRate} onChoose={(buyId) => choose(entry, buyId)} />
             ))}
@@ -49,8 +46,8 @@ export function ReviewScreen({ review, sentToOther, feeRate, sync, onPaired, onO
         {sentToOther > 0 && (
           <div className="card">
             <h2>Sent to Other</h2>
-            <p className="note">{plural(sentToOther, 'sale')} had no buy on record, so flipbook put them in Other.</p>
-            <button className="btn" onClick={onOpenOther}>Open Other</button>
+            <p className="note">{plural(sentToOther, 'sale')} had no buy on record.</p>
+            <button className="btn" onClick={onOpenOther}><Glyph name="holds" /> Open Other</button>
           </div>
         )}
       </div>
@@ -58,33 +55,35 @@ export function ReviewScreen({ review, sentToOther, feeRate, sync, onPaired, onO
   );
 }
 
+/** The sale on top, and a branch to each buy it could have been. */
 function ReviewCard({ entry, feeRate, onChoose }: { entry: UnmatchedEntry; feeRate: number; onChoose: (buyId: string) => void }) {
-  const { sell } = entry;
+  const { sell, candidates } = entry;
   const title = itemTitle(sell.item, sell.source);
   return (
-    <div className="card">
-      <div className="rv">
-        <span className="itm">
-          <span className="rar" style={{ '--r': rarityColor(sell.item) ?? 'var(--rule)' } as CSSProperties} aria-hidden="true" />
-          <span className="nm">{title.name}</span>
-          {title.detail && <span className="wear">{title.detail}</span>}
-        </span>
-        <span className="hint">Sold {formatDate(sell.at)} for {formatMoney(centsToDollars(sell.priceCents))}</span>
+    <div className="card pairing">
+      <h2>Which one did you sell?</h2>
+      <div className="pair-row sale">
+        <span className="tile" style={{ '--r': rarityColor(sell.item) ?? 'var(--rule)' } as CSSProperties} aria-hidden="true"><SteamImage iconUrl={sell.item.iconUrl} width={128} height={96} /></span>
+        <span className="pair-name"><b>{title.name}</b>{title.detail && <span className="wear">{title.detail}</span>}</span>
+        <span>{formatDate(sell.at)}</span>
+        <FloatCell item={sell.item} detailed />
+        <span className="num"><Glyph name="sold" /><span className="sr">Sold for </span>{formatMoney(centsToDollars(sell.priceCents))}</span>
       </div>
-      <div className="cands">
-        {entry.candidates.map((buy) => {
+      <ul className="branches">
+        {candidates.map((buy) => {
           const flip = buildFlip({ sellId: sell.id, buyId: buy.id, confidence: 'manual' }, buy, sell, feeRate);
           return (
-            <button key={buy.id} className="btn" onClick={() => onChoose(buy.id)}>
-              <b>{formatMoney(flip.buyPrice)}</b>
-              <span>
-                Bought {formatDate(buy.at)}
-                {buy.item.floatValue !== undefined && `, float ${formatFloat(buy.item.floatValue)}`}. Would net {formatSignedMoney(flip.netProfit)}
-              </span>
-            </button>
+            <li key={buy.id}>
+              <button className="pair-row" onClick={() => onChoose(buy.id)} title="This is the one. It becomes a flip.">
+                <span className="num"><Glyph name="bought" /><span className="sr">Bought for </span>{formatMoney(flip.buyPrice)}</span>
+                <span>{formatDate(buy.at)}</span>
+                <FloatCell item={buy.item} detailed />
+                <b className={`num ${signClass(flip.netProfit)}`}><span className="sr">Would net </span>{formatSignedMoney(flip.netProfit)}</b>
+              </button>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </div>
   );
 }

@@ -1,0 +1,115 @@
+/*
+ * Small pictures that say what a sentence would: icons, rings, bars and steps. The extension and the phone app
+ * both load this, before their own styles size things for the page.
+ */
+.num { font-family: var(--font-num); font-size: 0.88em; font-weight: 500; letter-spacing: -0.04em; white-space: nowrap; }
+.num.pos, .tally.pos { color: var(--pos); }
+.num.neg { color: var(--neg); }
+.num.expected { color: var(--listed-ink); }
+.glyph { width: 23px; height: 23px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.new-dot { display: inline-block; width: 7px; height: 7px; margin: 0 0 2px 7px; border-radius: 50%; background: var(--accent); }
+.mark { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.mark .glyph, .held-days .glyph { width: 15px; height: 15px; }
+.mark.num { font-size: 12.5px; }
+.mark.num .glyph { width: 12px; height: 12px; opacity: 0.7; }
+.mark.strong { color: var(--ink); }
+.mark.held > i { width: 56px; height: 5px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.mark.held > i > i { display: block; height: 100%; border-radius: 3px; background: var(--muted); }
+.held-days { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.lock-ring { width: 19px; height: 19px; flex: none; fill: none; stroke: var(--signal); stroke-width: 2.4; }
+.lock-ring circle { stroke: color-mix(in srgb, var(--signal) 26%, transparent); }
+.lock-ring circle.done { stroke: var(--signal); stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
+.lock-ring path { stroke-width: 1.8; stroke-linejoin: round; }
+.split { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.split i { min-width: 3px; background: var(--c); }
+.win-bar { display: flex; align-items: center; gap: 9px; margin: 6px 0 4px; }
+.win-bar .split { flex: 1; }
+.split .pos, .money-bar .pos { --c: var(--pos); }
+.split .neg, .money-bar .neg { --c: var(--neg); }
+.split .listed, .split .expected, .money-bar .expected { --c: #ffc400; }
+.split .ready { --c: var(--ink); }
+.split .locked { --c: var(--signal); }
+.split .holds, .split .paid, .money-bar .paid { --c: color-mix(in srgb, var(--muted) 62%, var(--bg)); }
+.split .fee, .money-bar .fee { --c: var(--accent); }
+.split .estimate, .money-bar .estimate { --c: var(--muted); }
+.stage { display: inline-flex; align-items: center; gap: 8px; }
+.stage .glyph { width: 17px; height: 17px; }
+.stage.listed .glyph { color: var(--listed-ink); }
+.stage.ready .glyph { color: var(--ink); }
+.stage.locked .glyph { color: var(--signal); }
+.stage.holds .glyph { color: var(--muted); }
+.money-bar { margin: 4px var(--edge, 0px) 14px; }
+.money-bar .split { height: 12px; border-radius: 6px; }
+.money-bar > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 8px; color: var(--muted); font-size: 13.5px; }
+.money-bar > div > span { display: inline-flex; align-items: center; gap: 6px; }
+.money-bar > div i { width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+.money-bar b { color: var(--ink); }
+
+.big-line { display: flex; align-items: baseline; gap: 12px; margin: 0; }
+.versus { display: grid; gap: 5px; margin: 6px 0 2px; font-size: 13.5px; color: var(--muted); }
+.versus > div { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.versus i { display: block; height: 8px; border-radius: 4px; }
+.versus .paid { background: color-mix(in srgb, var(--muted) 62%, var(--bg)); }
+.versus .now { background: var(--ink); }
+
+.strip { margin: 12px 10px 0 0; }
+.strip-bars { display: flex; gap: 3px; height: 54px; }
+.strip[data-week] .strip-bars, .strip[data-week] .strip-days { gap: 7px; }
+.strip-bars > span { position: relative; flex: 1; min-width: 0; }
+.strip-bars > span::after { content: ''; position: absolute; inset-inline: 0; top: calc(var(--zero) * 100%); height: 1px; background: var(--rule-strong); }
+.strip-bars i { position: absolute; inset-inline: 0; height: max(3px, calc(var(--size) * 100%)); background: linear-gradient(var(--to), currentColor calc(var(--fresh) * 100%), color-mix(in srgb, currentColor 30%, var(--bg)) 0); }
+/* These bars are drawn in the text color. */
+:is(.strip-bars, .columns) .pos { color: var(--pos); }
+:is(.strip-bars, .columns) .neg { color: var(--neg); }
+.strip-bars i.pos { --to: to top; bottom: calc((1 - var(--zero)) * 100%); border-radius: 4px 4px 0 0; }
+.strip-bars i.neg { --to: to bottom; top: calc(var(--zero) * 100%); border-radius: 0 0 4px 4px; }
+.strip-days { display: flex; justify-content: space-between; margin-top: 5px; color: var(--muted); font-size: 12px; }
+.strip[data-week] .strip-days span { flex: 1; text-align: center; }
+.strip-days [data-now], .week [data-now] > span { color: var(--ink); font-weight: 600; }
+.tallies { display: flex; align-items: center; gap: 16px; margin: 12px 0 6px; }
+.tallies .new-dot { margin: 0 -6px 0 0; }
+.tally { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 600; }
+.tally .glyph { width: 19px; height: 19px; }
+.tally.gone .glyph, .chain .gone .glyph { stroke-dasharray: 3 3.5; }
+
+.chain { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px 0 0; padding: 0; list-style: none; text-align: center; font-size: 13px; }
+.chain li { position: relative; display: flex; flex-direction: column; align-items: center; }
+.chain li:not(:last-child)::after { content: ''; position: absolute; top: 17px; left: calc(50% + 24px); right: calc(-50% + 24px); height: 2px; background: var(--rule-strong); }
+.chain .glyph { box-sizing: border-box; width: 34px; height: 34px; margin-bottom: 5px; padding: 7px; border-radius: 50%; background: var(--hover); }
+.chain .bad .glyph { background: color-mix(in srgb, var(--neg) 22%, transparent); color: var(--neg); }
+.chain .gone { color: var(--muted); }
+.chain .gone .glyph { background: none; box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
+.chain b { font-weight: 500; }
+
+.columns { display: flex; gap: 5px; height: 150px; }
+.columns button { position: relative; flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.columns i { position: absolute; inset-inline: 0; height: max(3px, calc(var(--size) * 100%)); background: currentColor; }
+.columns i.pos { bottom: calc((1 - var(--zero)) * 100%); border-radius: 4px 4px 0 0; }
+.columns i.neg { top: calc(var(--zero) * 100%); border-radius: 0 0 4px 4px; }
+.columns button:not(:last-child) i { opacity: 0.55; }
+.columns button:active i { opacity: 1; }
+.columns-foot { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 13.5px; }
+
+.story { margin: 20px 0 6px; padding: 0 var(--edge, 0px); list-style: none; }
+.story li { position: relative; display: flex; gap: 13px; min-height: 58px; }
+.story li > :is(.glyph, .lock-ring) { box-sizing: border-box; width: 32px; height: 32px; margin-top: 3px; }
+.story li > .glyph { padding: 7px; border-radius: 50%; background: var(--hover); }
+.story li:not(:last-child)::after { content: ''; position: absolute; left: 15px; top: 39px; bottom: 1px; width: 2px; background: var(--rule-strong); }
+.story li[data-ahead] > .glyph { background: none; box-shadow: inset 0 0 0 1.5px var(--rule-strong); color: var(--muted); }
+.story li[data-tone='expected'] > .glyph { box-shadow: inset 0 0 0 1.5px var(--listed-ink); color: var(--listed-ink); }
+.story li[data-tone='pos'] > .glyph { background: var(--pos); color: var(--bg); }
+.story li[data-tone='neg'] > .glyph { background: var(--neg); color: var(--bg); }
+.story-words { flex: 1; min-width: 0; }
+.story-words b, .story-words > span { display: block; }
+.story-words b { font-weight: 600; }
+.story-words > span { color: var(--muted); font-size: 0.9em; }
+.story-value { text-align: right; }
+.story-value small { display: block; color: var(--muted); font-weight: 400; }
+
+.sync.ago { display: inline-flex; align-items: center; gap: 5px; }
+.sync .glyph { width: 14px; height: 14px; }
+
+/* Until a curve is loaded, its button says all there is to say. */
+.float-curve:has(.float-curve-empty) .float-curve-top { display: none; }
+.float-curve .float-curve-empty { min-height: 0; height: auto; padding: 8px 0; }

@@ -3,6 +3,8 @@ import { formatTimeAgo } from '../format';
 import type { PricingProgress } from '../../app/sync';
 import type { SyncState } from '../useJournal';
 import type { Theme } from '../useTheme';
+import { shortAgo } from '../itemWords';
+import { Glyph } from './Glyph';
 import { Icon } from './Icon';
 import { Signal } from './Signal';
 
@@ -58,8 +60,8 @@ function SyncLabel({ lastSyncAt, lastSyncError, syncState }: Pick<SyncProps, 'la
 
   if (!lastSyncAt) return <span className="sync">Not synced with CSFloat yet</span>;
   return (
-    <span className="sync" title="flipbook syncs on its own whenever a CSFloat tab is open">
-      Synced {formatTimeAgo(lastSyncAt, now)}
+    <span className="sync ago" title={`Synced ${formatTimeAgo(lastSyncAt, now)}. flipbook syncs on its own whenever a CSFloat tab is open.`}>
+      <Glyph name="sync" /><span aria-hidden="true">{shortAgo(lastSyncAt, new Date(now))}</span><span className="sr">Synced {formatTimeAgo(lastSyncAt, now)}</span>
     </span>
   );
 }

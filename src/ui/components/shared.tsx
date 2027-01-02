@@ -84,21 +84,3 @@ export function SortHeader({ label, sortKey, sort, onSort, numeric = false, titl
     </th>
   );
 }
-
-interface KpiProps {
-  label: string;
-  value: ReactNode;
-  /** Colors the figure as a gain or loss. */
-  sign?: number;
-  sub?: ReactNode;
-}
-
-export function Kpi({ label, value, sign, sub }: KpiProps) {
-  return (
-    <div className="kpi">
-      <span className="l">{label}</span>
-      <span className={`v ${signClass(sign)}`}>{value}</span>
-      {sub && <span className="s">{sub}</span>}
-    </div>
-  );
-}

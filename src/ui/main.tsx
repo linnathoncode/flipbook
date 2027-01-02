@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './fonts';
 import './styles.css';
+import './visuals.css';
+import './extension.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
