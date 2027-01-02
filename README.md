@@ -98,8 +98,6 @@ cd android
 1. Copy `android/app/build/outputs/apk/release/app-release.apk` to your phone and open it.
 2. Tap **Sign in to CSFloat**, sign in through Steam, then tap **Done** to sync.
 
-To try a branch without touching the app you use, run `./gradlew assemblePreview` instead. It installs as **flipbook preview**, next to the real one, with its own journal and sign-in.
-
 ## Update
 
 ```sh
