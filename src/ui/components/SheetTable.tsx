@@ -72,6 +72,8 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
   const summaryScope = summaryRows.length < allRows.length ? ` of ${plural(allRows.length, 'row')}` : '';
   const header = { sort, onSort };
   // A listing alone doesn't add the price columns; on sheets without them it shows in the Net column.
+  // Every page measures against the same hold, so the bars can be compared across them.
+  const longestHeld = Math.max(1, ...allRows.map((row) => row.held ?? 0));
   const showNet = !showMarketPrices || hasSales;
   const showFlipMarket = !showMarketPrices && Boolean(flipPricing) && rows.some((row) =>
     row.status === 'open' && (
@@ -248,7 +250,7 @@ export function SheetTable({ rows, allRows, hasSales, expandedKey, detailsTrigge
                   </td>
                 )}
                 <td className="n m" data-col="float"><FloatCell item={row.item} detailed={detailed} /></td>
-                {showMarketPrices && <td className="n m" data-col="held">{formatDays(row.held)}</td>}
+                {showMarketPrices && <td className="n m" data-col="held"><span className="held-cell">{formatDays(row.held)}{detailed && row.held !== undefined && <i aria-hidden="true"><i style={{ width: `${(row.held / longestHeld) * 100}%` }} /></i>}</span></td>}
                 <td className="n" data-col="buy">{formatMoney(row.buyPrice)}</td>
                 {showMarketPrices && (
                   <>

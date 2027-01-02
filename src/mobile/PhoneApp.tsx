@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isSyncStale } from '../app/sync';
 import { HOLDS_ID, OTHER_ID } from '../domain/folders';
 import { EMPTY_FILTER, sectionRows, type ListFilter, type SheetRow } from '../domain/listFilters';
-import { todayEvents } from '../domain/today';
+import { stageFilter, todayEvents } from '../domain/today';
 import { BuyNextScreen } from '../ui/components/BuyNextScreen';
 import { MoveMenu, type MenuTarget } from '../ui/components/MoveMenu';
 import { Signal } from '../ui/components/Signal';
@@ -17,7 +17,7 @@ import { GroupPage } from './screens/GroupPage';
 import { ItemPage } from './screens/ItemPage';
 import { ItemsScreen, type ItemList, type ListId } from './screens/ItemsScreen';
 import { PairCard } from './screens/PairCard';
-import { Glyph } from './screens/Glyph';
+import { Glyph } from '../ui/components/Glyph';
 import { Page } from './screens/parts';
 import { ProfitScreen, type FlipGroup } from './screens/ProfitScreen';
 import { SettingsPage } from './screens/SettingsPage';
@@ -116,10 +116,7 @@ export function PhoneApp() {
   const openStage = (stage: 'listed' | 'ready' | 'locked' | 'holds') => {
     setPicked(NONE);
     setListId(stage === 'holds' ? HOLDS_ID : 'open');
-    setFilter(stage === 'holds' ? EMPTY_FILTER
-      : stage === 'listed' ? { ...EMPTY_FILTER, result: 'listed' }
-        : stage === 'locked' ? { ...EMPTY_FILTER, result: 'tradeHold', excludedResults: ['listed'] }
-          : { ...EMPTY_FILTER, result: 'open', excludedResults: ['listed', 'tradeHold'] });
+    setFilter(stage === 'holds' ? EMPTY_FILTER : stageFilter(stage));
     setTab('items');
   };
 

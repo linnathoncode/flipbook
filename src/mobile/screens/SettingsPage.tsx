@@ -4,7 +4,7 @@ import { errorText } from '../../app/sync';
 import { SettingsPanel } from '../../ui/components/SettingsPanel';
 import type { Journal } from '../../app/actions';
 import type { SyncProps } from '../../ui/components/TitleBar';
-import { Glyph } from './Glyph';
+import { Glyph } from '../../ui/components/Glyph';
 import { Page } from './parts';
 
 const EXPORT_FILE_NAME = 'cs trades.xlsx';

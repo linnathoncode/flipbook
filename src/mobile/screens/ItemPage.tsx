@@ -8,9 +8,8 @@ import { FloatCurve } from '../../ui/components/FloatCurve';
 import { Accessories, AdjustedFloatCell, FloatCell, listingsHref, listingUrl, MarketPrices, MatchLabel, type FlipPricing } from '../../ui/components/SheetCells';
 import { itemTitle } from '../../ui/components/shared';
 import { formatMoney } from '../../ui/format';
-import { itemStory, moneyParts } from '../words';
-import { LockRing, MoneyBar } from './charts';
-import { Glyph } from './Glyph';
+import { ItemStory } from '../../ui/components/ItemStory';
+import { Glyph } from '../../ui/components/Glyph';
 import { Page, Picture } from './parts';
 
 interface Props {
@@ -38,7 +37,6 @@ export function ItemPage({ row, now, folderName, holds, pricing, pair, onBack, o
   const asked = holds || pricing.requested.includes(row.key);
   const busy = pricing.active === row.key;
   const search = listingsHref(item);
-  const parts = moneyParts(row);
   const collection = item.collection && formatCollectionLabel(item.collection).label;
 
   return (
@@ -50,16 +48,7 @@ export function ItemPage({ row, now, folderName, holds, pricing, pair, onBack, o
       {pair}
       {onMoveToFlips && <button type="button" className="btn wide" onClick={onMoveToFlips}>Sold. Move it to Flips</button>}
 
-      <ol className="story">
-        {itemStory(row, now).map((step) => (
-          <li key={step.label} data-ahead={step.ahead || undefined} data-tone={step.tone}>
-            {step.share === undefined ? <Glyph name={step.icon} /> : <LockRing share={step.share} />}
-            <span><b>{step.label}</b>{step.detail && <span className="quiet">{step.detail}</span>}</span>
-            {step.value && <span className={`figure ${step.tone ?? 'plain'}`}>{step.value}{step.note && <small>{step.note}</small>}</span>}
-          </li>
-        ))}
-      </ol>
-      {parts && <MoneyBar parts={parts} />}
+      <ItemStory row={row} now={now} />
 
       {open && (
         <section className="prices">

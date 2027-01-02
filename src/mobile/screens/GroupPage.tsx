@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { sortRows, totalRows, type SheetRow } from '../../domain/listFilters';
 import { isWin } from '../../domain/profit';
-import { FlipTotals } from './FlipTotals';
+import { FlipTotals } from '../../ui/components/FlipTotals';
 import { Page } from './parts';
 import type { FlipGroup } from './ProfitScreen';
 import { RowList } from './RowList';

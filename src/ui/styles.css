@@ -386,50 +386,10 @@ input {
   margin: 0;
 }
 
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
-  max-width: 1060px;
-  row-gap: 12px;
-}
-
-.kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-inline: 14px;
-  border-inline-start: 1px solid var(--rule);
-}
-
-.kpi:first-child {
-  padding-inline-start: 0;
-  border-inline-start: 0;
-}
-
-.kpi .l {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.kpi .v {
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.kpi .s {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.v.pos,
 .pl.pos {
   color: var(--pos);
 }
 
-.v.neg,
 .pl.neg {
   color: var(--neg);
 }
@@ -854,7 +814,6 @@ input {
   margin: 3px 0 0;
 }
 
-.inspector-profit,
 .sheet-inspector .trade-details > div {
   display: flex;
   align-items: baseline;
@@ -864,14 +823,8 @@ input {
   border-bottom: 1px solid var(--rule);
 }
 
-.inspector-profit,
 .sheet-inspector .trade-details {
   width: 100%;
-}
-
-.inspector-profit {
-  border-top: 1px solid var(--rule);
-  font-weight: 600;
 }
 
 .sheet-inspector .trade-details {
@@ -1477,14 +1430,6 @@ a.market-link:active {
   border-bottom: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
 }
 
-.item-market-eyebrow {
-  font-size: 9.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
 .item-market-head .market-price {
   display: inline-flex;
   align-items: center;
@@ -1817,17 +1762,6 @@ a.market-link:active {
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
-.holds-kpis {
-  max-width: 940px;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-@media (max-width: 960px) {
-  .holds-kpis {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
-  }
-}
-
 .hold-pricing {
   grid-column: 1 / -1;
   display: flex;
@@ -1970,26 +1904,6 @@ a.market-link:active {
 .tag.listed:hover,
 .tag.listed:focus-visible {
   text-decoration: underline solid;
-}
-
-.tag.pending {
-  margin-left: 0;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.tag.trade-hold {
-  margin-left: 0;
-  color: var(--signal);
-  font-weight: 500;
-  text-decoration: underline dotted color-mix(in srgb, var(--signal) 50%, transparent);
-  text-underline-offset: 3px;
-  cursor: default;
-}
-
-.trade-hold-text {
-  color: var(--signal);
-  font-weight: 500;
 }
 
 .match {
@@ -2293,11 +2207,6 @@ a.market-link:active {
   border-top: 1px solid var(--rule);
 }
 
-.dropped-order > div:first-child {
-  flex: 1 1 320px;
-  min-width: 0;
-}
-
 .dropped-order b {
   font-weight: 600;
 }
@@ -2353,39 +2262,6 @@ a.market-link:active {
   margin: 0 0 12px;
 }
 
-.rv {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-}
-
-.cands {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.cands .btn {
-  height: auto;
-  padding: 7px 11px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-}
-
-.cands .btn b {
-  font-family: var(--font-num);
-  font-weight: 500;
-  font-size: calc(13px * var(--num-scale));
-}
-
-.cands .btn span {
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
 .analytics-page {
   --chart-pos: light-dark(var(--pos), color-mix(in srgb, var(--pos) 68%, var(--ink)));
   --chart-neg: light-dark(var(--neg), color-mix(in srgb, var(--neg) 72%, var(--ink)));
@@ -2424,10 +2300,6 @@ a.market-link:active {
   padding: 0;
 }
 
-.analytics-kpis .kpi:first-child .v {
-  font-size: 25px;
-}
-
 .an-sheet {
   flex: none;
   border: 0;
@@ -2457,11 +2329,8 @@ a.market-link:active {
 
 .an-head h2 {
   margin: 0;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
 }
 
 .an-meta {
@@ -2506,11 +2375,6 @@ a.market-link:active {
   filter: brightness(1.1);
 }
 
-.an-cap-seg.ink { background: var(--an-cap-holds); }
-.an-cap-seg.pos { background: var(--an-cap-listed); }
-.an-cap-seg.signal { background: var(--an-cap-hold); }
-.an-cap-seg.muted { background: var(--an-cap-idle); }
-
 .an-cap-legend {
   display: flex;
   flex-wrap: wrap;
@@ -2550,20 +2414,6 @@ a.market-link:active {
   font-size: 10.5px;
   color: var(--muted);
 }
-
-.an-cap-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  display: inline-block;
-  flex: none;
-  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 26%), rgb(255 255 255 / 16%));
-}
-
-.an-cap-dot.ink { background: var(--an-cap-holds); }
-.an-cap-dot.pos { background: var(--an-cap-listed); }
-.an-cap-dot.signal { background: var(--an-cap-hold); }
-.an-cap-dot.muted { background: var(--an-cap-idle); }
 
 /* Top band: Capital + Extras left, 90d Calendar right */
 .an-top-band {
@@ -3156,11 +3006,8 @@ a.market-link:active {
 }
 
 .an-sub-hd {
-  font-family: var(--font-num);
-  font-size: 9.5px;
+  font-size: 12.5px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.055em;
   color: var(--muted);
   margin-bottom: 8px;
   padding-bottom: 4px;
@@ -3665,15 +3512,6 @@ a.market-link:active {
     padding: 12px 16px;
   }
 
-  .kpi .v {
-    font-size: 19px;
-  }
-
-  .kpis {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
-    row-gap: 10px;
-  }
-
   .toolbar,
   .filters,
   .pager {
@@ -3741,10 +3579,6 @@ a.market-link:active {
     font-size: 9px;
   }
 
-  .kpi {
-    border-inline-start: 0;
-    padding-inline: 0;
-  }
 }
 
 @media (max-width: 440px) {
@@ -4132,10 +3966,6 @@ button:is(.btn, .chip):active:not(:disabled),
 /* Switching sheets or pages fades the new one up into place. */
 .tablewrap,
 .page,
-.kpis {
-  animation: rise 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
 .menu {
   transform-origin: top left;
   animation: pop 0.14s ease-out;
@@ -4217,11 +4047,6 @@ button:is(.btn, .chip):active:not(:disabled),
   }
 
   .sheet-inspector {
-    border-inline-start-color: var(--seam-dark);
-    box-shadow: inset 1px 0 0 var(--seam-light);
-  }
-
-  .kpi + .kpi {
     border-inline-start-color: var(--seam-dark);
     box-shadow: inset 1px 0 0 var(--seam-light);
   }

@@ -1,9 +1,9 @@
 /** Small pictures that say what a sentence would. Each is hidden from screen readers, so whoever uses one gives them words. */
 import type { CSSProperties } from 'react';
 import type { StripBar } from '../../domain/today';
-import { signClass } from '../../ui/components/shared';
-import { formatMoney } from '../../ui/format';
-import { phoneDate, type MoneyPart } from '../words';
+import { signClass } from './shared';
+import { formatMoney } from '../format';
+import { phoneDate, type MoneyPart } from '../itemWords';
 import { Glyph, type GlyphName } from './Glyph';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -61,12 +61,14 @@ export function Split({ parts }: { parts: SplitPart[] }) {
 }
 
 /** Flips that made money against those that didn't. */
-export function WinBar({ wins, total }: { wins: number; total: number }) {
+export function WinBar({ wins, total, rate = false }: { wins: number; total: number; rate?: boolean }) {
+  const losses = total - wins;
   return (
-    <div className="win-bar" aria-hidden="true">
-      <span className="n pos">{wins}</span>
-      <Split parts={[{ size: wins, tone: 'pos' }, { size: total - wins, tone: 'neg' }]} />
-      <span className="n neg">{total - wins}</span>
+    <div className="win-bar" aria-hidden="true" title={`${wins} of ${total} flips made money`}>
+      <span className="num pos">{wins}</span>
+      <Split parts={[{ size: wins, tone: 'pos' }, { size: losses, tone: 'neg' }]} />
+      <span className="num neg">{losses}</span>
+      {rate && total > 0 && <span className="num">{Math.round((wins / total) * 100)}%</span>}
     </div>
   );
 }
@@ -77,7 +79,7 @@ export function MoneyBar({ parts }: { parts: MoneyPart[] }) {
     <div className="money-bar">
       <Split parts={parts.map(({ amount, tone }) => ({ size: amount, tone }))} />
       <div>
-        {parts.map(({ label, amount, tone }) => <span key={label}><i className={tone} aria-hidden="true" />{label} <b className="n">{formatMoney(amount)}</b></span>)}
+        {parts.map(({ label, amount, tone }) => <span key={label}><i className={tone} aria-hidden="true" />{label} <b className="num">{formatMoney(amount)}</b></span>)}
       </div>
     </div>
   );

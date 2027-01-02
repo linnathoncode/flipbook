@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SheetRow } from '../../domain/listFilters';
 import { groupByMonth, type MonthGroup } from '../../domain/monthGroups';
-import { stageOf, type Stage } from '../../domain/today';
+import { STAGE_NAME, stageOf, type Stage } from '../../domain/today';
 import { isAfter, signClass } from '../../ui/components/shared';
 import { formatMoney, formatSignedMoney, plural } from '../../ui/format';
-import { phoneMonth, type Figure } from '../words';
-import { Glyph } from './Glyph';
+import { phoneMonth, type Figure } from '../../ui/itemWords';
+import { Glyph } from '../../ui/components/Glyph';
 import { ItemRow } from './parts';
 
 /** A bit over a screenful. The next ones are added before the end comes into view, so there are no pages to turn. */
@@ -73,7 +73,6 @@ export function RowList({ rows, now, since, figure, byMonth = false, byStage = f
 }
 
 const STAGES: Stage[] = ['listed', 'ready', 'locked'];
-export const STAGE_NAME: Record<Stage, string> = { listed: 'Listed', ready: 'Ready to list', locked: 'Locked' };
 
 function StageHead({ stage, rows }: { stage: Stage; rows: SheetRow[] }) {
   const paid = rows.reduce((sum, row) => sum + (row.buyPrice ?? 0), 0);

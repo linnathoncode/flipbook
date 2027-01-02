@@ -11,11 +11,12 @@ import type { SyncProps } from '../../ui/components/TitleBar';
 import { formatMoney, formatSignedMoney, formatTimeAgo, plural } from '../../ui/format';
 import { usePreference } from '../../ui/usePreference';
 import { useBack } from '../back';
-import { FIGURE_LABEL, FIGURES, type Figure, type ListKind } from '../words';
-import { Split } from './charts';
-import { FlipTotals } from './FlipTotals';
+import { FIGURE_LABEL, FIGURES, type Figure, type ListKind } from '../../ui/itemWords';
+import { Split } from '../../ui/components/charts';
+import { FlipTotals } from '../../ui/components/FlipTotals';
+import { Versus } from '../../ui/components/SheetSummary';
 import { RowList } from './RowList';
-import { Glyph } from './Glyph';
+import { Glyph } from '../../ui/components/Glyph';
 
 /** Open and sold items of the Flips sheet are separate lists here; every folder is one list. */
 export type ListId = 'open' | 'sold' | (string & {});
@@ -232,11 +233,7 @@ function HoldsSummary({ open, sold, cost, sync, onMoveSoldToFlips }: { open: She
       {nowPrice === undefined ? <Big money={formatMoney(cost)} words="paid" /> : (
         <>
           <Big money={formatMoney(nowPrice)} words="worth now" beside={nowNet !== undefined && <span className={`n ${signClass(nowNet)}`}>{formatSignedMoney(nowNet)}<span className="sr"> if sold now</span></span>} />
-          <div className="versus">
-            {[{ label: 'Paid', amount: cost }, { label: 'Now', amount: nowPrice }].map(({ label, amount }) => (
-              <div key={label}><span>{label}</span><i aria-hidden="true"><i className={label.toLowerCase()} style={{ width: `${(amount / Math.max(cost, nowPrice, 0.01)) * 100}%` }} /></i><span className="n">{formatMoney(amount)}</span></div>
-            ))}
-          </div>
+          <Versus bars={[{ label: 'Paid', amount: cost }, { label: 'Now', amount: nowPrice }]} />
         </>
       )}
       <div className="summary-actions">

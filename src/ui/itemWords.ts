@@ -1,10 +1,10 @@
-/** How the phone app words things. Kept apart from the screens so it can be tested. */
-import type { SheetRow } from '../domain/listFilters';
+/** What an item's row, story and dates say or draw. The phone app uses all of it, the extension's pages some. */
+import type { SheetRow, TradeHold } from '../domain/listFilters';
 import { DAY_MS } from '../domain/profit';
 import { daysBefore, stageOf, type News } from '../domain/today';
 import type { Item, TradeSource } from '../domain/types';
-import { formatMoney, formatPercent, formatSignedMoney, plural } from '../ui/format';
-import { itemTitle } from '../ui/components/shared';
+import { formatMoney, formatPercent, formatSignedMoney, plural } from './format';
+import { itemTitle } from './components/shared';
 
 const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
 const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
@@ -108,12 +108,15 @@ export type Mark =
 /** Steam holds a traded item for a week. */
 const HOLD_DAYS = 7;
 
+/** The lock on a row's item, whatever else is going on with it. */
+export function holdMark(hold: TradeHold, now: Date): Mark {
+  return { kind: hold.side === 'sell' ? 'clears' : 'locked', text: timeLeft(hold.until, now), share: holdShare(hold.until, now) };
+}
+
 /** What a row draws in place of `rowStatus`, which screen readers still get. */
 export function rowMark(row: SheetRow, now: Date, kept = false): Mark {
   const hold = row.tradeHold;
-  if (hold && (row.status === 'closed' || stageOf(row) === 'locked')) {
-    return { kind: row.status === 'closed' ? 'clears' : 'locked', text: timeLeft(hold.until, now), share: holdShare(hold.until, now) };
-  }
+  if (hold && (row.status === 'closed' || stageOf(row) === 'locked')) return holdMark(hold, now);
   if (row.status === 'sale') return row.ambiguous ? { kind: 'words', text: 'pick its buy', tone: 'notice' } : { kind: 'words', text: 'no buy on record' };
   if ((row.sell ?? row.buy)?.state === 'pending') return { kind: 'pending', text: 'pending' };
   if (row.status === 'closed') return { kind: 'trade', from: formatMoney(row.buyPrice), to: formatMoney(row.sellPrice) };
@@ -225,7 +228,7 @@ export function itemStory(row: SheetRow, now: Date): StoryStep[] {
     const sold = row.soldAt ? [date(row.soldAt), row.held === undefined ? undefined : `held ${heldWords(row.held)}`].filter(Boolean).join(', ') : undefined;
     steps.push({ label: 'Sold', icon: 'sold', detail: sold, value: formatMoney(row.sellPrice) });
     if (row.net !== undefined) {
-      steps.push({ label: row.net < 0 && Math.round(row.net * 100) < 0 ? 'You lost' : 'You made', icon: 'sold', value: formatSignedMoney(row.net), note: formatPercent(row.percent ?? 0), tone: Math.round(row.net * 100) >= 0 ? 'pos' : 'neg' });
+      steps.push({ label: row.net < 0 && Math.round(row.net * 100) < 0 ? 'You lost' : 'You made', icon: 'sold', detail: row.net < 0 && row.fee !== undefined ? `with the ${formatMoney(row.fee)} fee` : undefined, value: formatSignedMoney(row.net), note: formatPercent(row.percent ?? 0), tone: Math.round(row.net * 100) >= 0 ? 'pos' : 'neg' });
     }
     if (row.tradeHold) steps.push({ label: 'Sale clears', icon: 'locked', share: holdShare(row.tradeHold.until, now), detail: `${date(row.tradeHold.until)}, ${formatClock(row.tradeHold.until)}`, ahead: true });
     return steps;

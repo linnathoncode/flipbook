@@ -5,8 +5,8 @@ import type { UnmatchedEntry } from '../../domain/journal';
 import { buildFlip, centsToDollars } from '../../domain/profit';
 import { formatFloat, formatMoney, formatSignedMoney } from '../../ui/format';
 import { itemTitle, signClass } from '../../ui/components/shared';
-import { phoneDate } from '../words';
-import { Glyph } from './Glyph';
+import { phoneDate } from '../../ui/itemWords';
+import { Glyph } from '../../ui/components/Glyph';
 import { Picture } from './parts';
 
 const FIRST = 2;

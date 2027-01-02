@@ -2,6 +2,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../ui/fonts';
 import '../ui/styles.css';
+import '../ui/visuals.css';
 import './mobile.css';
 import { loadSettings, loadTrades } from '../io/journalStore';
 import { installCsfloatTab, shareFile, signOut } from './csfloatTab';

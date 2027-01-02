@@ -2,7 +2,7 @@
  * What the phone app opens on: everything that happened to your items, newest first, and what changed
  * since you last looked. Worked out from the same rows as the sheets, so the figures always agree.
  */
-import type { SheetRow } from './listFilters';
+import { EMPTY_FILTER, type ListFilter, type SheetRow } from './listFilters';
 import { DAY_MS } from './profit';
 
 const MINUTE_MS = 60 * 1000;
@@ -12,10 +12,18 @@ export const SAME_VISIT_MS = 30 * MINUTE_MS;
 /** Where an unsold item is on its way to being sold. */
 export type Stage = 'listed' | 'ready' | 'locked';
 
+export const STAGE_NAME: Record<Stage, string> = { listed: 'Listed', ready: 'Ready to list', locked: 'Locked' };
+
 export function stageOf(row: SheetRow): Stage | undefined {
   if (row.status !== 'open') return undefined;
   if (row.listing) return 'listed';
   return row.tradeHold ? 'locked' : 'ready';
+}
+
+/** Shows only what's at that step. */
+export function stageFilter(stage: Stage): ListFilter {
+  if (stage === 'listed') return { ...EMPTY_FILTER, result: 'listed' };
+  return stage === 'locked' ? { ...EMPTY_FILTER, result: 'tradeHold', excludedResults: ['listed'] } : { ...EMPTY_FILTER, result: 'open', excludedResults: ['listed', 'tradeHold'] };
 }
 
 const STAGE_ORDER: Record<Stage, number> = { listed: 0, ready: 1, locked: 2 };
@@ -191,7 +199,8 @@ export interface Visit {
 /** Opening the app again soon carries on the same visit; later starts a new one from when it was last on screen. */
 export function nextVisit(last: Visit | undefined, now: Date): Visit {
   const seenAt = now.toISOString();
-  if (!last) return { seenAt };
-  const away = now.getTime() - Date.parse(last.seenAt);
-  return { since: away >= SAME_VISIT_MS || !Number.isFinite(away) ? last.seenAt : last.since, seenAt };
+  const away = now.getTime() - Date.parse(last?.seenAt ?? '');
+  // Nothing saved, or nothing that can be read as a time.
+  if (!last || !Number.isFinite(away)) return { seenAt };
+  return { since: away >= SAME_VISIT_MS ? last.seenAt : last.since, seenAt };
 }

@@ -99,6 +99,8 @@ describe('expected profit on listed rows', () => {
 
   it('is named in the trade details', () => {
     const html = renderToStaticMarkup(<TradeDetails row={rows().find((row) => row.item === crown)!} />);
-    expect(html).toMatch(/<dt>Expected profit<\/dt><dd>.*\+\$4\.70 \(\+47\.0%\)/s);
+    expect(html).toMatch(/If it sells there<\/b>.*\+\$4\.70<small>\+47\.0%/s);
+    // The $15.00 asked, taken apart.
+    expect(text(html)).toContain('Paid $10.00Fee $0.30Yours $4.70');
   });
 });

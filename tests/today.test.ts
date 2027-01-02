@@ -141,7 +141,7 @@ describe('nextVisit', () => {
 
   it('has no "since" the first time, and survives a broken saved time', () => {
     expect(nextVisit(undefined, NOW)).toEqual({ seenAt: NOW.toISOString() });
-    expect(nextVisit({ seenAt: 'nonsense' }, NOW).seenAt).toBe(NOW.toISOString());
+    expect(nextVisit({ seenAt: 'nonsense' }, NOW)).toEqual({ seenAt: NOW.toISOString() });
   });
 });
 

@@ -2,7 +2,7 @@ import { buildJournalView } from '../src/domain/journal';
 import { sectionRows, type SheetRow } from '../src/domain/listFilters';
 import { listedBuys } from '../src/domain/listings';
 import { goBack, onBack } from '../src/mobile/back';
-import { dayName, itemStory, moneyParts, newsWords, phoneDate, phoneName, rowFigure, rowMark, rowStatus, shortAgo, sinceWords, timeLeft, unlockWhen } from '../src/mobile/words';
+import { dayName, itemStory, moneyParts, newsWords, phoneDate, phoneName, rowFigure, rowMark, rowStatus, shortAgo, sinceWords, timeLeft, unlockWhen } from '../src/ui/itemWords';
 import type { Trade } from '../src/domain/types';
 import { skin, sticker, trade } from './builders';
 

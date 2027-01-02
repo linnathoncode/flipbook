@@ -11,7 +11,10 @@ import { formatDate, formatDays, formatMoney, formatMonth, formatPercent, format
 import { rarityColor } from '../rarity';
 import { usePreference } from '../usePreference';
 import { SteamImage } from './SheetCells';
-import { itemTitle, Kpi, signClass } from './shared';
+import { FlipTotals } from './FlipTotals';
+import { Glyph, type GlyphName } from './Glyph';
+import { ProfitColumns } from './ProfitColumns';
+import { itemTitle, signClass } from './shared';
 import { TitleBar, type SyncProps } from './TitleBar';
 
 const PERIOD_LABEL: Record<AnalyticsPeriod, string> = { '30d': '30 days', '90d': '90 days', all: 'All' };
@@ -75,13 +78,15 @@ export function AnalyticsScreen({ journal, sync, onOpenTrades, onOpenCapital, re
             ))}
           </div>
         </TitleBar>
-        <div className="kpis analytics-kpis">
-          <Kpi label="Net profit" value={closed ? formatSignedMoney(data.net) : '\u2014'} sign={closed ? data.net : undefined} />
-          <Kpi label="Weighted ROI" value={data.weightedReturn === undefined ? '\u2014' : formatPercent(data.weightedReturn)} sign={data.weightedReturn} />
-          <Kpi label="Win rate" value={data.winRate === undefined ? '\u2014' : `${Math.round(data.winRate * 100)}%`} />
-          <Kpi label="Return / day" value={data.returnPerDay === undefined ? '\u2014' : `${formatPercent(data.returnPerDay)}/d`} sign={data.returnPerDay} sub="Cost-weighted" />
-          <Kpi label="Median hold" value={data.medianHeldDays === undefined ? '\u2014' : formatDays(Math.round(data.medianHeldDays))} />
-        </div>
+        {closed > 0 && (
+          <div className="sums">
+            <div className="sum" title={`Net profit from ${plural(closed, 'flip')}. The percentage is on what they cost.`}>
+              <FlipTotals net={data.net} percent={data.weightedReturn} wins={Math.round((data.winRate ?? 0) * closed)} flips={closed} rolling
+                heldDays={data.medianHeldDays === undefined ? undefined : Math.round(data.medianHeldDays)} perDay={data.returnPerDay} />
+            </div>
+            <ProfitColumns flips={data.closed} period={period} now={now} onOpen={openGroup} />
+          </div>
+        )}
       </header>
       <div className="page analytics-page" ref={page}>
         <div className="an-sheet">
@@ -107,8 +112,8 @@ export function AnalyticsScreen({ journal, sync, onOpenTrades, onOpenCapital, re
                 <TypeSpeedCell rows={data.byTypeSpeed} onOpen={openGroup} />
               </div>
               <div className="an-row">
-                <RoiColumnCell title="Hold Days → ROI" drillLabel="Hold days" meta="from 0%" group="hold" buckets={data.holdRoiBuckets} sharedHasNeg={columnsHaveNeg} onOpen={openGroup} />
-                <RoiColumnCell title="Float Rank → ROI" drillLabel="Float rank" meta="within wear cap" group="float" buckets={data.floatRoiBuckets} sharedHasNeg={columnsHaveNeg} onOpen={openGroup} />
+                <RoiColumnCell title="Days held" drillLabel="Hold days" group="hold" buckets={data.holdRoiBuckets} sharedHasNeg={columnsHaveNeg} onOpen={openGroup} />
+                <RoiColumnCell title="Float in its wear" drillLabel="Float rank" group="float" buckets={data.floatRoiBuckets} sharedHasNeg={columnsHaveNeg} onOpen={openGroup} />
               </div>
               <div className="an-row">
                 <CollectionsCell collections={data.collections} onOpen={openGroup} />
@@ -136,11 +141,11 @@ function CapitalStrip({ journal, now, onOpen }: { journal: Journal; now: Date; o
   const holdLockedBuys = book.openBuys.filter((buy) => !journal.listed.has(buy.id) && isLocked(buy));
   const idleBuys = book.openBuys.filter((buy) => !journal.listed.has(buy.id) && !isLocked(buy));
 
-  const allSegments: { key: CapitalTarget; label: string; amount: number; count: number; tone: string }[] = [
-    { key: 'holds', label: 'Holds', amount: sumCost(heldBuys), count: heldBuys.length, tone: 'ink' },
-    { key: 'listed', label: 'Listed', amount: sumCost(listedBuys), count: listedBuys.length, tone: 'pos' },
-    { key: 'tradeHold', label: 'Trade hold', amount: sumCost(holdLockedBuys), count: holdLockedBuys.length, tone: 'signal' },
-    { key: 'idle', label: 'Idle', amount: sumCost(idleBuys), count: idleBuys.length, tone: 'muted' },
+  const allSegments: { key: CapitalTarget; label: string; amount: number; count: number; tone: GlyphName }[] = [
+    { key: 'holds', label: 'Holds', amount: sumCost(heldBuys), count: heldBuys.length, tone: 'holds' },
+    { key: 'listed', label: 'Listed', amount: sumCost(listedBuys), count: listedBuys.length, tone: 'listed' },
+    { key: 'tradeHold', label: 'Trade hold', amount: sumCost(holdLockedBuys), count: holdLockedBuys.length, tone: 'locked' },
+    { key: 'idle', label: 'Ready to list', amount: sumCost(idleBuys), count: idleBuys.length, tone: 'ready' },
   ];
   const segments = allSegments.filter((segment) => segment.count > 0);
 
@@ -152,8 +157,8 @@ function CapitalStrip({ journal, now, onOpen }: { journal: Journal; now: Date; o
   return (
     <section className="an-capital" aria-label="Active capital">
       <div className="an-head">
-        <h2>Capital</h2>
-        <span className="an-meta">{formatMoney(total)} · {document.documentElement.dataset.mobile === undefined ? 'click' : 'tap'} to filter</span>
+        <h2>Where your money is</h2>
+        <span className="num">{formatMoney(total)}</span>
       </div>
       <div className="an-cap-groove" aria-hidden="true">
         {segments.map((segment, index) => (
@@ -171,10 +176,9 @@ function CapitalStrip({ journal, now, onOpen }: { journal: Journal; now: Date; o
       <div className="an-cap-legend">
         {segments.map((segment) => (
           <button key={segment.key} type="button" className="an-cap-item" onClick={() => onOpen(segment.key)}>
-            <i className={`an-cap-dot ${segment.tone}`} aria-hidden="true" />
-            <span>{segment.label}</span>
+            <span className={`stage ${segment.tone}`}><Glyph name={segment.tone} />{segment.label}</span>
             <strong>{formatMoney(segment.amount)}</strong>
-            <span className="an-cap-cnt">· {segment.count}</span>
+            <span className="an-cap-cnt">{segment.count}</span>
           </button>
         ))}
       </div>
@@ -196,8 +200,7 @@ export function SweetSpotCell({
   return (
     <section className="an-cell">
       <div className="an-head">
-        <h2 ref={headingRef} tabIndex={-1}>Price × Wear</h2>
-        <span className="an-meta">ROI · flips</span>
+        <h2 ref={headingRef} tabIndex={-1}>Price and wear</h2>
       </div>
       <div className="an-matrix" style={{ '--tier-count': tiers.length } as CSSProperties}>
         <span />
@@ -253,20 +256,17 @@ function TypeSpeedCell({
   return (
     <section className="an-cell">
       <div className="an-head">
-        <h2>Type ROI &amp; Speed</h2>
-        <span className="an-meta">{hasNeg ? '0% centered' : 'ROI · hold'}</span>
+        <h2>Item type</h2>
       </div>
-      <div className="an-speed-hdr" style={trackStyle}>
-        <span />
-        {hasNeg ? (
+      {hasNeg && (
+        <div className="an-speed-hdr" style={trackStyle} aria-hidden="true">
+          <span />
           <span className="an-speed-axis">
             <span className="an-axis-l">← loss</span>
             <span className="an-axis-r">gain →</span>
           </span>
-        ) : <span />}
-        <span className="r">ROI</span>
-        <span className="r">Hold</span>
-      </div>
+        </div>
+      )}
       <div className="an-speed-list">
         {rows.map((row, index) => {
           const id = `analytics-type-${row.kind}`;
@@ -294,7 +294,7 @@ function TypeSpeedCell({
                 </span>
               </span>
               <span className={`n pl ${signClass(row.roi)}`}>{formatPercent(row.roi)}</span>
-              <span className="n m">{row.medianDays === undefined ? '—' : formatDays(Math.round(row.medianDays))}</span>
+              <span className="held-days" title="Usually held">{row.medianDays === undefined ? '—' : <><Glyph name="clock" />{formatDays(Math.round(row.medianDays))}</>}</span>
             </button>
           );
         })}
@@ -310,7 +310,6 @@ function hasNegativeBucket(buckets: RoiBucket[]): boolean {
 function RoiColumnCell({
   title,
   drillLabel,
-  meta,
   group,
   buckets,
   sharedHasNeg,
@@ -318,7 +317,6 @@ function RoiColumnCell({
 }: {
   title: string;
   drillLabel: string;
-  meta: string;
   group: string;
   buckets: RoiBucket[];
   sharedHasNeg: boolean;
@@ -333,7 +331,6 @@ function RoiColumnCell({
     <section className="an-cell">
       <div className="an-head">
         <h2>{title}</h2>
-        <span className="an-meta">{meta}</span>
       </div>
       {populated.length === 0 ? (
         <p className="note flush">No data in this period.</p>
@@ -385,7 +382,7 @@ function RoiColumnCell({
                   )}
                 </span>
                 <span className="an-col-lbl">{bucket.label}</span>
-                <span className="an-col-cnt">{empty ? '' : bucket.count}</span>
+                <span className="an-col-cnt">{empty ? '' : `×${bucket.count}`}</span>
               </button>
             );
           })}
@@ -409,8 +406,7 @@ function RepeatTilesCell({
     return (
       <section className="an-cell">
         <div className="an-head">
-          <h2>Repeat Flips (2+×)</h2>
-          <span className="an-meta">best → worst</span>
+          <h2>Repeat flips</h2>
         </div>
         <div className="an-tiles">
           {repeats.map((group) => {
@@ -433,7 +429,7 @@ function RepeatTilesCell({
                 </span>
                 <span className="an-tile-name">{shortName}</span>
                 <span className={`an-tile-roi ${signClass(group.roi)}`}>{formatPercent(group.roi)}</span>
-                <span className="an-tile-sub">{group.count}×{group.medianDays !== undefined ? ` · ${formatDays(Math.round(group.medianDays))}` : ''}</span>
+                <span className="an-tile-sub">×{group.count}{group.medianDays !== undefined && <span className="held-days"><Glyph name="clock" />{formatDays(Math.round(group.medianDays))}</span>}</span>
               </button>
             );
           })}
@@ -450,8 +446,7 @@ function RepeatTilesCell({
   return (
     <section className="an-cell">
       <div className="an-head">
-        <h2>Biggest Swings</h2>
-        <span className="an-meta">best → worst</span>
+        <h2>Biggest swings</h2>
       </div>
       <div className="an-tiles">
         {swings.map((flip) => {
@@ -540,7 +535,7 @@ function CollectionsCell({
                   />
                 </span>
                 <span className="an-csub">
-                  {plural(row.count, 'flip')}{row.medianDays !== undefined ? ` · ${formatDays(Math.round(row.medianDays))} med` : ''}
+                  ×{row.count}{row.medianDays !== undefined && <span className="held-days"><Glyph name="clock" />{formatDays(Math.round(row.medianDays))}</span>}
                 </span>
               </button>
             );
@@ -554,7 +549,6 @@ function CollectionsCell({
     <section className="an-cell">
       <div className="an-head">
         <h2>Collections</h2>
-        <span className="an-meta">ROI · flips · hold</span>
       </div>
       {!hasAny ? (
         <p className="note flush">Sync once with CSFloat to load collection data.</p>
@@ -585,8 +579,7 @@ function RaritySpeedCell({
   return (
     <section className="an-cell">
       <div className="an-head">
-        <h2>Rarity ROI &amp; Speed</h2>
-        <span className="an-meta">{hasNeg ? '0% centered' : 'ROI · hold'}</span>
+        <h2>Quality</h2>
       </div>
       {rows.length === 0 ? (
         <p className="note flush">No rarity data in this period.</p>
@@ -622,7 +615,7 @@ function RaritySpeedCell({
                   </span>
                 </span>
                 <span className={`n pl ${signClass(row.roi)}`}>{formatPercent(row.roi)}</span>
-                <span className="n m">{row.medianDays === undefined ? '—' : formatDays(Math.round(row.medianDays))}</span>
+                <span className="held-days" title="Usually held">{row.medianDays === undefined ? '—' : <><Glyph name="clock" />{formatDays(Math.round(row.medianDays))}</>}</span>
               </button>
             );
           })}
@@ -640,9 +633,9 @@ function ExtrasStrip({
   onOpen: (label: string, sellIds: string[], controlId: string) => void;
 }) {
   const groups: { title: string; rows: SegmentRow[]; prefix: string }[] = [
-    { title: 'Variant Edge', rows: data.byVariant, prefix: 'variant' },
-    { title: 'Applied Stickers', rows: data.byStickers, prefix: 'stickers' },
-    { title: 'Pattern / Charm', rows: data.byExtras, prefix: 'extras' },
+    { title: 'StatTrak or not', rows: data.byVariant, prefix: 'variant' },
+    { title: 'Stickers', rows: data.byStickers, prefix: 'stickers' },
+    { title: 'Patterns and charms', rows: data.byExtras, prefix: 'extras' },
   ].filter((g) => g.rows.length > 0);
   if (groups.length === 0) return null;
 
@@ -654,7 +647,6 @@ function ExtrasStrip({
           <section className="an-ex-col" key={group.prefix}>
             <div className="an-head">
               <h2>{group.title}</h2>
-              <span className="an-meta">ROI · n</span>
             </div>
             <div className="an-ex-list">
               {group.rows.map((row, index) => {
@@ -678,7 +670,7 @@ function ExtrasStrip({
                       />
                     </span>
                     <span className={`n ${signClass(row.roi)}`}>{formatPercent(row.roi)}</span>
-                    <span className="n m">{row.count}</span>
+                    <span className="n m">×{row.count}</span>
                   </button>
                 );
               })}
@@ -727,7 +719,7 @@ export function CalendarCell({
   return (
     <section className="an-cell">
       <div className="an-head">
-        <h2>90d Calendar</h2>
+        <h2>Last 90 days</h2>
         <span className="an-meta">{plural(flipCount, 'flip')}</span>
       </div>
       <div className="an-cal-wrap">

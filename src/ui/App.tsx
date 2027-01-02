@@ -318,7 +318,7 @@ export function App() {
         }}
       />
       <main className="main">
-        <DroppedOrders dropped={journal.orders.dropped} onChange={refresh} onResult={(text) => show({ text })} />
+        <DroppedOrders dropped={journal.orders.dropped} pictureOf={({ order }) => journal.trades.find((trade) => trade.item.marketHashName === order.name)?.item} onChange={refresh} onResult={(text) => show({ text })} />
         {isSheet(current) && (
           <SheetScreen
             key={currentFolderId ?? 'flips'}

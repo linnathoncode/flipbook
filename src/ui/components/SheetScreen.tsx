@@ -2,13 +2,12 @@ import { startTransition, useEffect, useId, useLayoutEffect, useRef, useState, t
 import { deleteFolder, renameFolder } from '../../app/actions';
 import { HOLDS_ID, isDefaultFolder, OTHER_ID, type Folder } from '../../domain/folders';
 import { ITEM_KINDS, KIND_PLURAL } from '../../domain/itemKinds';
-import { isWin } from '../../domain/profit';
 import {
   activeFilterCount, CATEGORY_COLOR, CATEGORY_LABEL, clearChips, EMPTY_FILTER, EXTRA_LABEL, isNarrowed, isUnfiltered,
   ITEM_CATEGORIES, ITEM_EXTRAS, pickResult,
   RARITY_LABEL, RARITY_TIER_COLOR, RARITY_TIERS, toggleCategory, toggleExcludedCategory, toggleExcludedExtra,
   toggleExcludedKind, toggleExcludedRarity, toggleExcludedResult, toggleExcludedWear, toggleExtra, toggleKind,
-  selectionProfit, toggleRarity, toggleWear, totalRows, WEAR_COLOR, WEAR_SHORT, WEAR_TIERS,
+  selectionProfit, toggleRarity, toggleWear, WEAR_COLOR, WEAR_SHORT, WEAR_TIERS,
   type ListFilter, type ResultFilter, type SelectionProfit, type SheetRow, type Sort,
 } from '../../domain/listFilters';
 import { formatMoney, formatPercent, formatSignedMoney, formatTimeAgo, plural } from '../format';
@@ -18,7 +17,9 @@ import { Icon } from './Icon';
 import { PageTurner } from './PageTurner';
 import { RollingNumber } from './RollingNumber';
 import { SheetTable, TradeInspector, type FlipPricing, type RowDetail } from './SheetTable';
-import { Kpi, signClass } from './shared';
+import { FlipsSummary, HoldsSummary } from './SheetSummary';
+import { Glyph } from './Glyph';
+import { signClass } from './shared';
 import { TitleBar, type SyncProps } from './TitleBar';
 
 export const PAGE_SIZES = [25, 50, 100, 'all'] as const;
@@ -183,9 +184,7 @@ export function SheetScreen({
             }}>Clear Analytics filter</button>
           </section>
         ) : (
-          <div className={folder?.id === HOLDS_ID ? 'kpis holds-kpis' : 'kpis'}>
-            <SheetKpis folder={folder} rows={rows} sync={sync} onMoveAllSoldToFlips={onMoveAllSoldToFlips} />
-          </div>
+          <SheetTotals folder={folder} rows={rows} since={newSince} sync={sync} onFilter={view.setFilter} onMoveAllSoldToFlips={onMoveAllSoldToFlips} />
         )}
       </header>
       {selection.count > 0 ? (
@@ -300,47 +299,27 @@ function SheetNote({ folder }: { folder?: Folder }) {
   return <p className="note">Nothing in this folder counts toward your flip totals or the export.</p>;
 }
 
-function SheetKpis({ folder, rows, sync, onMoveAllSoldToFlips }: { folder?: Folder; rows: SheetRow[]; sync: SyncProps; onMoveAllSoldToFlips?: () => void }) {
-  const open = rows.filter((row) => row.status === 'open');
-  const sold = rows.filter((row) => row.status !== 'open');
-  const sales = rows.filter((row) => row.status === 'sale');
-  const sum = (list: SheetRow[], pick: (row: SheetRow) => number | undefined) => list.reduce((total, row) => total + (pick(row) ?? 0), 0);
-
+function SheetTotals({ folder, rows, since, sync, onFilter, onMoveAllSoldToFlips }: {
+  folder?: Folder; rows: SheetRow[]; since?: string; sync: SyncProps; onFilter: (filter: ListFilter) => void; onMoveAllSoldToFlips?: () => void;
+}) {
   if (folder?.id === OTHER_ID) {
-    const saleValue = sum(sales, (row) => row.sellPrice);
+    const sales = rows.filter((row) => row.status === 'sale');
+    const value = sales.reduce((total, row) => total + (row.sellPrice ?? 0), 0);
     return (
-      <>
-        <Kpi label="Sold" value={sales.length} />
-        <Kpi label="Sale value" value={<RollingNumber value={saleValue} text={formatMoney(saleValue)} zero="$0.00" />} />
-      </>
+      <div className="sums">
+        <p className="big-line"><b className="num big"><RollingNumber value={value} text={formatMoney(value)} zero="$0.00" /></b><span>from {plural(sales.length, 'sale')}</span></p>
+      </div>
     );
   }
   if (folder?.id === HOLDS_ID) {
-    const buyCost = sum(open, (row) => row.buyPrice);
-    return (
-      <>
-        <Kpi label="Holding" value={open.length} />
-        <Kpi label="Total buy cost" value={<RollingNumber value={buyCost} text={formatMoney(buyCost)} zero="$0.00" />} />
-        <HoldValue open={open} soldCount={sold.length} sync={sync} onMoveAllSoldToFlips={onMoveAllSoldToFlips} />
-      </>
-    );
+    const open = rows.filter((row) => row.status === 'open');
+    return <HoldsSummary open={open}><HoldPricing open={open} soldCount={rows.length - open.length} sync={sync} onMoveAllSoldToFlips={onMoveAllSoldToFlips} /></HoldsSummary>;
   }
-
-  const { closed, net, weightedPercent } = totalRows(rows);
-  const wins = rows.filter((row) => row.net !== undefined && isWin(row.net)).length;
-  return (
-    <>
-      <Kpi label="Net profit" value={net === undefined ? '—' : <RollingNumber value={net} text={formatSignedMoney(net)} zero="+$0.00" />} sign={net} />
-      <Kpi label="Closed" value={closed} />
-      <Kpi label="Win rate" value={closed ? `${Math.round((wins / closed) * 100)}%` : '—'} />
-      <Kpi label="Weighted return" value={weightedPercent === undefined ? '—' : <RollingNumber value={weightedPercent} text={formatPercent(weightedPercent)} zero="0.0%" />} sign={weightedPercent} sub="On closed buy cost" />
-      <Kpi label="Open" value={open.length} sub={`${formatMoney(sum(open, (row) => row.buyPrice))} in`} />
-    </>
-  );
+  return <FlipsSummary rows={rows} since={since} onFilter={onFilter} />;
 }
 
-/** What held items sell for on CSFloat now, and what selling all of them would make. */
-function HoldValue({ open, soldCount, sync, onMoveAllSoldToFlips }: { open: SheetRow[]; soldCount: number; sync: SyncProps; onMoveAllSoldToFlips?: () => void }) {
+/** How fresh the held items' prices are, and the buttons that act on all of them. */
+function HoldPricing({ open, soldCount, sync, onMoveAllSoldToFlips }: { open: SheetRow[]; soldCount: number; sync: SyncProps; onMoveAllSoldToFlips?: () => void }) {
   const priced = open.filter((row) => row.quote);
   const oldest = priced.map((row) => row.quote!.fetchedAt).sort()[0];
   const paused = sync.pricesPausedUntil !== undefined && Date.parse(sync.pricesPausedUntil) > Date.now();
@@ -358,15 +337,8 @@ function HoldValue({ open, soldCount, sync, onMoveAllSoldToFlips }: { open: Shee
   ) : (
     `${priced.length} of ${open.length} priced, ${formatTimeAgo(oldest!)}`
   );
-  const { nowPrice, nowNet, pricedBuy } = totalRows(open);
 
   return (
-    <>
-      <Kpi label="Worth now" value={nowPrice === undefined ? '\u2014' : <RollingNumber value={nowPrice} text={formatMoney(nowPrice)} zero="$0.00" />}
-        sub={pricedBuy !== undefined && priced.length < open.length ? `${formatMoney(pricedBuy)} buy cost for priced items` : undefined} />
-      <Kpi label="Profit if sold" value={nowNet === undefined ? '\u2014' : <RollingNumber value={nowNet} text={formatSignedMoney(nowNet)} zero="+$0.00" />} sign={nowNet}
-        sub={nowNet === undefined ? undefined : 'After fees'} />
-      <Kpi label="Longest held" value={open.length ? plural(open.reduce((days, row) => Math.max(days, row.held ?? 0), 0), 'day') : '\u2014'} />
       <div className="hold-pricing">
         <span className="hint" role="status">{status}</span>
         <button className="btn" onClick={sync.onRefreshPrices} disabled={refreshing || paused || pricing !== undefined || sync.rowPricing}>
@@ -383,7 +355,6 @@ function HoldValue({ open, soldCount, sync, onMoveAllSoldToFlips }: { open: Shee
           </div>
         )}
       </div>
-    </>
   );
 }
 
@@ -541,9 +512,9 @@ function SelectionBar({ count, profit, onMoveMenu, moveMenuOpen, onClear }: Sele
     <div className="toolbar selbar" role="region" aria-label="Selected rows">
       <strong>{count} selected</strong>
       <div className="sel-profit">
-        {profit.net !== undefined && <SelectionFigure label="Net profit" net={profit.net} percent={profit.percent} />}
-        {profit.expectedNet !== undefined && <SelectionFigure label="Expected if listings sell" net={profit.expectedNet} percent={profit.expectedPercent} tone="est expected" />}
-        {profit.nowNet !== undefined && <SelectionFigure label="If sold now" net={profit.nowNet} percent={profit.nowPercent} tone="est" />}
+        {profit.net !== undefined && <SelectionFigure label="Net profit" icon="sold" net={profit.net} percent={profit.percent} />}
+        {profit.expectedNet !== undefined && <SelectionFigure label="Expected if listings sell" icon="listed" net={profit.expectedNet} percent={profit.expectedPercent} tone="est expected" />}
+        {profit.nowNet !== undefined && <SelectionFigure label="If sold now" icon="clock" net={profit.nowNet} percent={profit.nowPercent} tone="est" />}
         {profit.uncounted > 0 && (
           <span className="hint" title="Not sold yet, or sold with no buy on record">
             {profit.net === undefined && profit.expectedNet === undefined && profit.nowNet === undefined ? 'No profit yet' : `${profit.uncounted} with no profit yet`}
@@ -556,10 +527,10 @@ function SelectionBar({ count, profit, onMoveMenu, moveMenuOpen, onClear }: Sele
   );
 }
 
-function SelectionFigure({ label, net, percent, tone = '' }: { label: string; net: number; percent?: number; tone?: string }) {
+function SelectionFigure({ label, icon, net, percent, tone = '' }: { label: string; icon: 'sold' | 'listed' | 'clock'; net: number; percent?: number; tone?: string }) {
   return (
-    <span>
-      <span className="hint">{label}</span>{' '}
+    <span className="sel-figure" title={label}>
+      <Glyph name={icon} /><span className="sr">{label}</span>
       <span className={`pl ${tone} ${signClass(net)}`}>
         <RollingNumber value={net} text={formatSignedMoney(net)} zero="+$0.00" />
         {percent !== undefined && ` (${formatPercent(percent)})`}

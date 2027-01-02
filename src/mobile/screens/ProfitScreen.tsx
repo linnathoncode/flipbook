@@ -1,19 +1,17 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo } from 'react';
 import type { Journal } from '../../app/actions';
 import { analyze, ANALYTICS_PERIODS, type Analytics, type AnalyticsPeriod } from '../../domain/analytics';
 import { KIND_PLURAL } from '../../domain/itemKinds';
 import type { SheetRow } from '../../domain/listFilters';
-import { profitColumns } from '../../domain/profitColumns';
-import { stageOf } from '../../domain/today';
+import { STAGE_NAME, stageOf } from '../../domain/today';
 import { CalendarCell, SweetSpotCell } from '../../ui/components/AnalyticsScreen';
 import { signClass } from '../../ui/components/shared';
 import { formatDays, formatMoney, formatPercent, formatSignedMoney, plural } from '../../ui/format';
 import { usePreference } from '../../ui/usePreference';
-import { phoneDate } from '../words';
-import { Split } from './charts';
-import { FlipTotals } from './FlipTotals';
-import { Glyph } from './Glyph';
-import { STAGE_NAME } from './RowList';
+import { Split } from '../../ui/components/charts';
+import { ProfitColumns } from '../../ui/components/ProfitColumns';
+import { FlipTotals } from '../../ui/components/FlipTotals';
+import { Glyph } from '../../ui/components/Glyph';
 
 const PERIOD_LABEL: Record<AnalyticsPeriod, string> = { '30d': '30 days', '90d': '90 days', all: 'All time' };
 
@@ -68,7 +66,7 @@ export function ProfitScreen({ journal, flips, holds, now, onOpenGroup, onOpenSt
             <FlipTotals net={data.net} percent={data.weightedReturn} wins={Math.round((data.winRate ?? 0) * data.closed.length)} flips={data.closed.length}
               heldDays={data.medianHeldDays === undefined ? undefined : Math.round(data.medianHeldDays)} />
           </div>
-          <Columns data={data} period={period} now={now} onOpen={open} />
+          <ProfitColumns flips={data.closed} period={period} now={now} onOpen={open} />
           <section className="day">
             <div className="section-head">
               <h2>What pays</h2>
@@ -127,33 +125,6 @@ function Bars({ bars, onOpen }: { bars: Bar[]; onOpen: (label: string, sellIds: 
           <span className="sr">{[plural(bar.count, 'flip'), formatSignedMoney(bar.net), bar.medianDays === undefined ? undefined : `held ${formatDays(Math.round(bar.medianDays))}`].filter(Boolean).join(', ')}</span>
         </button>
       ))}
-    </div>
-  );
-}
-
-const month = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
-
-function Columns({ data, period, now, onOpen }: { data: Analytics; period: AnalyticsPeriod; now: Date; onOpen: (label: string, sellIds: string[]) => void }) {
-  const columns = profitColumns(data.closed, period, now);
-  const top = Math.max(0, ...columns.map(({ net }) => net));
-  const bottom = Math.max(0, ...columns.map(({ net }) => -net));
-  const span = top + bottom || 1;
-  const yearly = columns.length > 1 && columns[1]!.start.getMonth() === 0 && columns[0]!.start.getMonth() === 0 && columns[1]!.start.getFullYear() !== columns[0]!.start.getFullYear();
-  const name = (start: Date) => (period !== 'all' ? `Week of ${phoneDate(start, now)}` : yearly ? String(start.getFullYear()) : month.format(start));
-  const short = (start: Date) => (period !== 'all' ? phoneDate(start, now) : name(start));
-  const last = columns.at(-1);
-  if (!last) return null;
-  return (
-    <div className="columns-wrap">
-      <div className="columns" style={{ '--zero': top / span } as CSSProperties}>
-        {columns.map(({ start, net, sellIds }) => (
-          <button key={start.getTime()} type="button" disabled={sellIds.length === 0} onClick={() => onOpen(name(start), sellIds)}
-            aria-label={`${name(start)}, ${sellIds.length ? `${formatSignedMoney(net)} from ${plural(sellIds.length, 'flip')}` : 'no sales'}`}>
-            {sellIds.length > 0 && <i className={signClass(net)} style={{ '--size': Math.abs(net) / span } as CSSProperties} />}
-          </button>
-        ))}
-      </div>
-      <div className="columns-foot"><span>{short(columns[0]!.start)}</span><span>{period === 'all' ? short(last.start) : 'This week'} <span className={`n ${signClass(last.net)}`}>{formatSignedMoney(last.net)}</span></span></div>
     </div>
   );
 }

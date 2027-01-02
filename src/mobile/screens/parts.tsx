@@ -8,9 +8,9 @@ import { SteamImage } from '../../ui/components/SheetCells';
 import type { SyncProps } from '../../ui/components/TitleBar';
 import { formatTimeAgo } from '../../ui/format';
 import { rarityColor } from '../../ui/rarity';
-import { phoneName, rowFigure, rowMark, rowStatus, shortAgo, type Figure } from '../words';
-import { LockRing } from './charts';
-import { Glyph } from './Glyph';
+import { phoneName, rowFigure, rowMark, rowStatus, shortAgo, type Figure } from '../../ui/itemWords';
+import { RowMark } from '../../ui/components/RowMark';
+import { Glyph } from '../../ui/components/Glyph';
 
 export function Picture({ item, large = false }: { item: Item; large?: boolean }) {
   return (
@@ -53,27 +53,11 @@ export function ItemRow({ row, now, figure, isNew, kept, longest, onOpen, onHold
       </span>
       <span className="item-words">
         <span className="item-name">{name.main}{isNew && <i className="new-dot" />}</span>
-        <span className="item-sub"><span>{name.kind}</span><RowMark row={row} now={now} kept={kept} longest={longest} /></span>
+        <span className="item-sub"><span>{name.kind}</span><RowMark mark={rowMark(row, now, kept)} share={(row.held ?? 0) / (longest || 1)} /></span>
       </span>
       <span className={`figure ${tone}`}>{icon && <Glyph name={icon} />}{text}</span>
     </button>
   );
-}
-
-/** Where the item stands, drawn. The row's label has it in words. */
-function RowMark({ row, now, kept, longest }: Pick<ItemRowProps, 'row' | 'now' | 'kept' | 'longest'>) {
-  const mark = rowMark(row, now, kept);
-  switch (mark.kind) {
-    case 'locked':
-    case 'clears': return <span className="mark notice"><LockRing share={mark.share} />{mark.text}</span>;
-    case 'ready': return <span className="mark strong"><Glyph name="ready" /></span>;
-    case 'listed': return <span className="mark"><Glyph name="listed" />{mark.text}</span>;
-    case 'auction': return <span className="mark"><Glyph name="listed" />auction {mark.text}</span>;
-    case 'pending': return <span className="mark notice"><Glyph name="clock" />{mark.text}</span>;
-    case 'held': return <span className="mark held"><i><i style={{ width: `${Math.max(4, ((row.held ?? 0) / (longest || 1)) * 100)}%` }} /></i>{mark.text}</span>;
-    case 'trade': return <span className="mark n">{mark.from}<Glyph name="to" />{mark.to}</span>;
-    case 'words': return <span className={mark.tone}>{mark.text}</span>;
-  }
 }
 
 /** How long ago it synced. Pressing it syncs. */

@@ -1,16 +1,17 @@
 import { useRef, useState, type ReactNode } from 'react';
 import type { Journal } from '../../app/actions';
-import { groupByDay, newsSince, profitStrip, recentProfit, spanSince, stageOf, unlocksAhead, type EventDay, type TodayEvent } from '../../domain/today';
+import { groupByDay, stageOf, unlocksAhead, type EventDay, type TodayEvent } from '../../domain/today';
 import type { SheetRow } from '../../domain/listFilters';
 import { signClass } from '../../ui/components/shared';
 import type { SyncProps } from '../../ui/components/TitleBar';
 import { formatMoney, formatSignedMoney, plural } from '../../ui/format';
 import { usePullToSync } from '../usePullToSync';
-import { dayName, holdShare, newsWords, phoneName, sinceWords, unlockWhen } from '../words';
-import { LockRing, ProfitStrip, Tally, weekdayLetter } from './charts';
+import { dayName, holdShare, phoneName, unlockWhen } from '../../ui/itemWords';
+import { LockRing, weekdayLetter } from '../../ui/components/charts';
+import { NewsHeadline } from '../../ui/components/NewsHeadline';
 import { DropCard } from './DropCard';
 import { PairCard } from './PairCard';
-import { Glyph } from './Glyph';
+import { Glyph } from '../../ui/components/Glyph';
 import { Picture, SettingsButton, SyncButton, SyncProblem } from './parts';
 
 interface Props {
@@ -59,7 +60,7 @@ export function TodayScreen({ journal, events, flips, now, since, sync, updateRe
     <div className="screen" ref={scroller}>
       <div className="pull" style={{ height: pulled }} aria-hidden="true">{pulled > 12 && <span data-ready={ready || undefined} style={{ rotate: `${pulled * 4}deg` }}><Glyph name="sync" /></span>}</div>
       <header className="today-head">
-        <Headline events={events} since={since} now={now} dropped={journal.orders.dropped.length} toPair={journal.review.length} />
+        <NewsHeadline heading events={events} since={since} now={now} dropped={journal.orders.dropped.length} toPair={journal.review.length} />
         <div className="today-tools">
           <SyncButton sync={sync} now={now} />
           <SettingsButton onClick={onSettings} updateReady={updateReady} />
@@ -84,36 +85,6 @@ export function TodayScreen({ journal, events, flips, now, since, sync, updateRe
       {earlier.map(day)}
       {events.length === 0 && <p className="nothing">Your sales, buys and unlocks show up here after the first sync.</p>}
       {events.length > limit && <button type="button" className="more" onClick={() => setLimit(limit + MORE_EVENTS)}>Show older</button>}
-    </div>
-  );
-}
-
-/** Profit since the last visit, or lately when nothing sold, over bars that show which days it covers. The counts under it are what's new. */
-function Headline({ events, since, now, dropped, toPair }: { events: TodayEvent[]; since?: string; now: Date; dropped: number; toPair: number }) {
-  const news = since === undefined ? undefined : newsSince(events, since);
-  const recent = recentProfit(events, now);
-  const sinceVisit = news?.net !== undefined;
-  const net = news?.net ?? recent?.net;
-  const bars = sinceVisit ? profitStrip(events, spanSince(since!, now), now, since) : recent && profitStrip(events, recent.days, now);
-  const words = news && (!news.quiet ? `New ${sinceWords(since!, now)}: ${[newsWords(news), dropped > 0 && `${plural(dropped, 'order')} dropped`].filter(Boolean).join(', ')}.`
-    : dropped + toPair === 0 ? `Nothing new ${sinceWords(since!, now)}.` : '');
-  return (
-    <div className="today-figure">
-      {net === undefined ? <h1 className="headline words">Today</h1> : (
-        <h1 className={`headline n ${signClass(net)}`}>{formatSignedMoney(net)}<span className="sr"> {sinceVisit ? sinceWords(since!, now) : `in the last ${recent!.days} days`}</span></h1>
-      )}
-      {words && <p className="sr">{words}</p>}
-      {bars && <ProfitStrip bars={bars} now={now} />}
-      {news && !news.quiet && (
-        <div className="tallies" aria-hidden="true">
-          <i className="new-dot" />
-          <Tally icon="sold" count={news.sold} label="sold" tone="pos" />
-          <Tally icon="ready" count={news.unlocked} label="unlocked" />
-          <Tally icon="bought" count={news.bought} label="bought" />
-          <Tally icon="listed" count={news.listed} label="listed" />
-          <Tally icon="order" count={dropped} label="dropped" tone="gone" />
-        </div>
-      )}
     </div>
   );
 }
@@ -147,7 +118,7 @@ function EventRow({ event, fresh, onOpen }: { event: TodayEvent; fresh: boolean;
 function EventMark({ event: { kind, row } }: { event: TodayEvent }) {
   if (kind === 'sold' && row.status === 'sale') return <span>no buy on record</span>;
   const to = kind === 'sold' ? row.sellPrice : kind === 'listed' ? row.listing!.price : undefined;
-  return to === undefined || row.buyPrice === undefined ? null : <span className="mark n">{formatMoney(row.buyPrice)}<Glyph name="to" />{formatMoney(to)}</span>;
+  return to === undefined || row.buyPrice === undefined ? null : <span className="mark num">{formatMoney(row.buyPrice)}<Glyph name="to" />{formatMoney(to)}</span>;
 }
 
 /** The week ahead with each locked item on the day it unlocks, then how many items wait at each step to a sale. */
