@@ -31,6 +31,9 @@ const TABS: { id: Tab; label: string }[] = [{ id: 'today', label: 'Today' }, { i
 const FLIPS: MenuTarget = { id: null, name: 'Flips' };
 const NONE: ReadonlySet<string> = new Set();
 
+/** Keeps taps and the keyboard out of what a page covers. React 18 passes `inert` on but doesn't have a type for it. */
+const covered = (by: boolean) => (by ? { inert: '' } : {});
+
 /** The phone app: three tabs, with pages that open over them. The extension has its own, in ui/App. */
 export function PhoneApp() {
   const { journal, error, refresh, sync, refreshPrices, syncState, pricing: pricingHolds } = useJournal();
@@ -158,7 +161,7 @@ export function PhoneApp() {
   const needed = journal.orders.dropped.length + journal.review.length;
   return (
     <div className="phone">
-      <main inert={pages.length > 0 ? '' : undefined}>
+      <main {...covered(pages.length > 0)}>
         {tab === 'today' && (
           <TodayScreen journal={journal} events={events} flips={flips} now={now} since={since} sync={syncProps} updateReady={updateReady}
             onOpen={openRow} onOpenStage={openStage} onSettings={() => open({ kind: 'settings' })} onChange={refresh} onSay={say} />
@@ -186,7 +189,7 @@ export function PhoneApp() {
         </nav>
       </main>
       {pages.map((page, index) => (
-        <div key={index} className="over" inert={index < pages.length - 1 ? '' : undefined}>{draw(page)}</div>
+        <div key={index} className="over" {...covered(index < pages.length - 1)}>{draw(page)}</div>
       ))}
       {moving && (
         <>

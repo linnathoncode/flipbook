@@ -107,9 +107,8 @@ html[data-mobile] button { -webkit-user-select: none; user-select: none; }
 .pull { display: grid; place-items: end center; overflow: hidden; color: var(--muted); font-size: 14px; }
 .pull span { padding-bottom: 10px; }
 .today-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 10px 0 var(--edge); }
-.today-head h1 { margin: 10px 0 0; font-size: 15px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
-.today-head p { margin: 2px 0 0; }
-.headline { display: block; }
+.today-head p { margin: 3px 0 0; }
+.headline { margin: 0; font-weight: 600; }
 .phone .headline.n { font-size: 38px; line-height: 1.2; letter-spacing: -0.07em; margin-left: -2px; }
 .headline.words { font-size: 22px; line-height: 1.3; margin-top: 2px; letter-spacing: -0.01em; }
 .sync-line { display: flex; align-items: center; gap: 7px; min-height: 40px; margin: 0; padding: 0 var(--edge); border: 0; background: none; color: var(--muted); font-size: 13.5px; text-align: left; }
@@ -246,6 +245,7 @@ html[data-mobile] button { -webkit-user-select: none; user-select: none; }
 .prices h2 { margin: 0; padding: 6px var(--edge); font-size: 15px; }
 .prices .market-quotes { display: grid; gap: 6px; margin: 0 var(--edge) 8px; font-size: 14.5px; }
 .prices .market-quotes > span { display: flex; justify-content: space-between; }
+.phone .float-curve:has(.float-curve-empty) .float-curve-top { display: none; }
 .phone .float-curve { width: auto; margin: 10px var(--edge) 4px; padding: 12px; }
 .facts { margin: 10px var(--edge) 0; }
 .facts > div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 42px; border-top: 1px solid var(--rule); font-size: 14.5px; }

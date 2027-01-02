@@ -80,36 +80,25 @@ export function TodayScreen({ journal, events, flips, now, since, sync, updateRe
   );
 }
 
-/** What changed since the last visit. With nothing new it says so and shows recent profit instead. */
+/** What changed since the last visit. With nothing new it shows recent profit instead, and says so underneath. */
 function Headline({ events, since, now, dropped, toPair }: { events: TodayEvent[]; since?: string; now: Date; dropped: number; toPair: number }) {
   const news = since === undefined ? undefined : newsSince(events, since);
-  const recent = recentProfit(events, now);
   if (news && !news.quiet) {
     const words = [newsWords(news), dropped > 0 && `${plural(dropped, 'order')} dropped`].filter(Boolean).join(', ');
-    return (
-      <div>
-        <h1>New {sinceWords(since!, now)}</h1>
-        {news.net === undefined ? <strong className="headline words">{words}</strong> : (
-          <>
-            <strong className={`headline n ${signClass(news.net)}`}>{formatSignedMoney(news.net)}</strong>
-            <p>{words}</p>
-          </>
-        )}
-      </div>
-    );
+    return news.net === undefined ? <Figure words={words} under={sinceWords(since!, now)} /> : <Figure net={news.net} under={`${sinceWords(since!, now)}: ${words}`} />;
   }
   // The cards below may be new themselves, so "nothing new" would be wrong above them.
-  const waiting = dropped + toPair;
-  const title = waiting > 0 ? `${plural(waiting, 'thing')} to sort out` : news ? `Nothing new ${sinceWords(since!, now)}` : 'Today';
+  const quiet = news && dropped + toPair === 0 ? `Nothing new ${sinceWords(since!, now)}` : undefined;
+  const recent = recentProfit(events, now);
+  if (!recent) return <Figure words={quiet ?? 'Today'} />;
+  return <Figure net={recent.net} under={[`in the last ${recent.days} days, from ${plural(recent.sold, 'flip')}`, quiet].filter(Boolean).join('. ')} />;
+}
+
+function Figure({ net, words, under }: { net?: number; words?: string; under?: string }) {
   return (
     <div>
-      <h1>{title}</h1>
-      {recent && (
-        <>
-          <strong className={`headline n ${signClass(recent.net)}`}>{formatSignedMoney(recent.net)}</strong>
-          <p>in the last {recent.days} days, from {plural(recent.sold, 'flip')}</p>
-        </>
-      )}
+      <h1 className={net === undefined ? 'headline words' : `headline n ${signClass(net)}`}>{net === undefined ? words : formatSignedMoney(net)}</h1>
+      {under && <p>{under}</p>}
     </div>
   );
 }
